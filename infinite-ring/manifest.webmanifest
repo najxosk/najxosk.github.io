@@ -1,0 +1,20 @@
+{
+  "name": "Infinite Ring",
+  "short_name": "Infinite Ring",
+  "description": "Prsteň, ktorý sa mení. Hľadaj brány a ponáraj sa do ďalších vrstiev.",
+  "lang": "sk",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09080f",
+  "theme_color": "#09080f",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

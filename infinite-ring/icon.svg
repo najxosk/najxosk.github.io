@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#1b1630"/>
+      <stop offset="0.6" stop-color="#0e0b18"/>
+      <stop offset="1" stop-color="#07060c"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff3c4"/>
+      <stop offset="0.28" stop-color="#f0c368"/>
+      <stop offset="0.55" stop-color="#a9762a"/>
+      <stop offset="0.78" stop-color="#e8b45c"/>
+      <stop offset="1" stop-color="#8a5a1c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd98a" stop-opacity="0.5"/>
+      <stop offset="0.65" stop-color="#c9902f" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="205" fill="url(#glow)"/>
+
+  <!-- the ring -->
+  <circle cx="256" cy="256" r="132" fill="none" stroke="#05040a" stroke-width="62"/>
+  <circle cx="256" cy="256" r="132" fill="none" stroke="url(#gold)" stroke-width="54"/>
+  <circle cx="256" cy="256" r="159" fill="none" stroke="#f6dca4" stroke-opacity="0.55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="105" fill="none" stroke="#f6dca4" stroke-opacity="0.4" stroke-width="2"/>
+
+  <!-- rivets -->
+  <g fill="#ffeab8" fill-opacity="0.85">
+    <circle cx="256" cy="112" r="5"/>
+    <circle cx="256" cy="400" r="5"/>
+    <circle cx="112" cy="256" r="5"/>
+    <circle cx="400" cy="256" r="5"/>
+    <circle cx="154" cy="154" r="4.4"/>
+    <circle cx="358" cy="154" r="4.4"/>
+    <circle cx="154" cy="358" r="4.4"/>
+    <circle cx="358" cy="358" r="4.4"/>
+  </g>
+
+  <!-- the gate inside the ring -->
+  <circle cx="256" cy="226" r="34" fill="none" stroke="#ffe6ae" stroke-width="4" stroke-opacity="0.9"/>
+  <path d="M256 200 l22 26 -22 26 -22 -26 z" fill="#fff4d2" fill-opacity="0.95"/>
+  <ellipse cx="256" cy="226" rx="52" ry="52" fill="url(#glow)"/>
+</svg>

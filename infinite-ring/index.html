@@ -1,0 +1,3031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#09080f">
+<title>Infinite Ring</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #09080f;
+    color: #f3e8d2;
+    font-family: Georgia, 'Times New Roman', serif;
+    touch-action: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #stage:active { cursor: grabbing; }
+
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.55) 100%);
+  }
+
+  #hud-top {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: max(12px, env(safe-area-inset-top)) 14px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    pointer-events: none; z-index: 10;
+    background: linear-gradient(to bottom, rgba(9,8,15,0.72) 0%, rgba(9,8,15,0) 100%);
+  }
+  .hud-left { display: flex; align-items: center; gap: 8px; min-width: 0; pointer-events: auto; }
+  .hud-right { display: flex; align-items: center; gap: 6px; pointer-events: auto; flex-shrink: 0; }
+
+  .pill {
+    background: rgba(20, 17, 30, 0.76);
+    border: 1px solid rgba(226, 193, 128, 0.26);
+    border-radius: 999px;
+    color: #f3e8d2;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+  }
+  #realm-badge {
+    padding: 5px 13px;
+    display: flex; flex-direction: column; justify-content: center;
+    height: 46px; min-width: 138px; max-width: 216px; overflow: hidden;
+  }
+  #depth-label { font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: #d9b672; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #realm-name { font-size: 14px; font-weight: 600; color: #f8efdc; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .icon-btn {
+    width: 42px; height: 42px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-family: system-ui, -apple-system, sans-serif; font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.15s ease, opacity 0.2s ease;
+  }
+  .icon-btn:active { transform: scale(0.92); background: rgba(226, 193, 128, 0.22); }
+  .icon-btn[disabled] { opacity: 0.3; pointer-events: none; }
+  #relic-badge { width: auto; min-width: 46px; padding: 0 10px; gap: 4px; font-size: 12px; color: #ffe6ad; }
+
+  #hud-bottom {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    padding: 8px 14px max(14px, env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center; gap: 9px;
+    pointer-events: none; z-index: 10;
+    background: linear-gradient(to top, rgba(9,8,15,0.8) 0%, rgba(9,8,15,0) 100%);
+  }
+  #hint-pill {
+    height: 34px; padding: 0 16px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12.5px; color: #eadbc0; letter-spacing: 0.02em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: calc(100vw - 24px);
+    transition: opacity 0.25s ease;
+  }
+  .controls-row { display: flex; align-items: center; justify-content: center; gap: 9px; pointer-events: auto; }
+  .ctrl-btn {
+    height: 44px; min-width: 44px; padding: 0 15px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 19px; font-family: system-ui, -apple-system, sans-serif; font-weight: 500;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.15s ease;
+  }
+  .ctrl-btn:active { transform: scale(0.93); background: rgba(226, 193, 128, 0.22); }
+  #zoom-readout { height: 44px; min-width: 68px; padding: 0 10px; display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-family: system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; color: #d9b672; }
+
+  /* World name banner when entering a new realm */
+  #banner {
+    position: fixed; left: 0; right: 0; top: 42%; z-index: 8;
+    text-align: center; pointer-events: none; opacity: 0;
+    transition: opacity 0.9s ease;
+  }
+  #banner .b-sub { font-size: 10.5px; letter-spacing: 0.34em; text-transform: uppercase; color: rgba(240,215,165,0.72); margin-bottom: 6px; }
+  #banner .b-name { font-size: 26px; letter-spacing: 0.06em; color: #fbf1da; text-shadow: 0 0 26px rgba(255,215,140,0.5); }
+  #banner.show { opacity: 1; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%) translateY(8px);
+    padding: 8px 16px; border-radius: 999px; z-index: 12;
+    background: rgba(24,19,34,0.92); border: 1px solid rgba(232,198,132,0.4);
+    color: #ffeccb; font-size: 12.5px; white-space: nowrap;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s ease, transform 0.3s ease;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.45);
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="vignette"></div>
+
+  <div id="hud-top">
+    <div class="hud-left">
+      <button id="btn-back" class="pill icon-btn" aria-label="Back" disabled>←</button>
+      <div id="realm-badge" class="pill">
+        <div id="depth-label">DEPTH 1</div>
+        <div id="realm-name">Gilded Band</div>
+      </div>
+    </div>
+    <div class="hud-right">
+      <div id="relic-badge" class="pill icon-btn" aria-label="Relics">✦ 0</div>
+      <button id="btn-lang" class="pill icon-btn" aria-label="Language">EN</button>
+      <button id="btn-sound" class="pill icon-btn" aria-label="Sound">🔊</button>
+    </div>
+  </div>
+
+  <div id="banner"><div class="b-sub"></div><div class="b-name"></div></div>
+  <div id="toast"></div>
+
+  <div id="hud-bottom">
+    <div id="hint-pill" class="pill">Pinch or tap + to zoom in and look closer</div>
+    <div class="controls-row" id="controls-row">
+      <button id="btn-zoom-out" class="pill ctrl-btn" aria-label="Zoom out">−</button>
+      <div id="zoom-readout" class="pill">1.0×</div>
+      <button id="btn-zoom-in" class="pill ctrl-btn" aria-label="Zoom in">+</button>
+      <button id="btn-center" class="pill ctrl-btn" aria-label="Center">⌖</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  function lsGet(k, fallback) { try { const v = localStorage.getItem(k); return v !== null ? v : fallback; } catch (_) { return fallback; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, String(v)); } catch (_) {} }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const TAU = Math.PI * 2;
+
+  // ---------- Text ----------
+  const I18N = {
+    en: {
+      depth: (d) => `DEPTH ${d}`,
+      hintZoom: 'Zoom in and look closely at the band',
+      hintExplore: 'Drag along the ring — stir what lives on it',
+      hintTap: (n) => `Tap "${n}" to look inside`,
+      hintRelic: 'A relic is hidden here — find it',
+      toastRelic: (n) => `Relic found · ${n}`,
+      innerTitle: 'Inside the Ring',
+      // slingshot
+      hintOrb: 'Pull the light away from a gate and let go',
+      hintOrbMiss: 'Missed — the light floats back',
+      // wiping mist away
+      hintWipe: 'Swipe the mist aside to uncover the door',
+      hintWipeDone: 'The door is awake — tap it',
+      // dial
+      hintAlign: 'Drag the ring until the marks line up',
+      hintAlignDone: 'It clicked open — tap the seam',
+      // memory
+      hintChase: 'Watch the lights, then tap them in the same order',
+      hintChaseWrong: 'Wrong light — look again',
+      hintChaseDone: 'The pattern is open',
+      realms: [
+        ['Gilded Band', 'fireflies hum around old gold'],
+        ['Mossy Ruins', 'roots breathing under stone'],
+        ['Cogwork Heart', 'somebody still winds it'],
+        ['Crystal Hollow', 'it rings when you breathe'],
+        ['Drowned Garden', 'coral flowering in the dark'],
+        ['Astral Sanctum', 'stars nobody named'],
+        ['Ember Forge', 'the coals never cooled'],
+        ['Sleeping Coil', 'something is curled inside']
+      ],
+      portals: ['Glowing Rune', 'Ancient Crack', 'Watcher Eye', 'Hidden Arch', 'Starlight Gem', 'Spiral Seal']
+    },
+    sk: {
+      depth: (d) => `HĹBKA ${d}`,
+      hintZoom: 'Priblíž a pozri sa na prsteň zblízka',
+      hintExplore: 'Prejdi prstom po prsteni — prebuď, čo na ňom žije',
+      hintTap: (n) => `Ťukni na „${n}“ a nazri dovnútra`,
+      hintRelic: 'Je tu ukrytá pamiatka — nájdi ju',
+      toastRelic: (n) => `Nájdená pamiatka · ${n}`,
+      innerTitle: 'Vnútro prsteňa',
+      hintOrb: 'Natiahni svetlo od brány a pusť',
+      hintOrbMiss: 'Netrafil si — svetlo sa vráti',
+      hintWipe: 'Zotri hmlu dlaňou a odhalíš dvere',
+      hintWipeDone: 'Dvere sa prebudili — ťukni na ne',
+      hintAlign: 'Otáčaj prsteň, kým sa značky nezídu',
+      hintAlignDone: 'Odlomilo sa to — ťukni na švík',
+      hintChase: 'Sleduj svetlá a ťukni na ne v tom istom poradí',
+      hintChaseWrong: 'Zlé svetlo — pozri sa znova',
+      hintChaseDone: 'Vzor sa otvoril',
+      realms: [
+        ['Zlatý prsteň', 'svetlušky bzučia okolo starého zlata'],
+        ['Machové ruiny', 'korene dýchajú pod kameňom'],
+        ['Srdce stroja', 'niekto ho ešte naťahuje'],
+        ['Kryštálová dutina', 'zazvoní, keď dýchneš'],
+        ['Zatopená záhrada', 'korály kvitnú v tme'],
+        ['Hviezdna svätyňa', 'hviezdy, ktoré nikto nepomenoval'],
+        ['Vyhňa žeravých uhlíkov', 'uhlíky nikdy nevychladli'],
+        ['Spiaci závit', 'čosi je schúlené vnútri']
+      ],
+      portals: ['Svietiaca runa', 'Starobylá trhlina', 'Oko strážcu', 'Skrytá brána', 'Hviezdny kameň', 'Špirálová pečať']
+    }
+  };
+
+  // ---------- Realms: each world has its own look and its own way inward ----------
+  const REALMS = [
+    { id: 'gilded', band: 'metal', inner: 'orb',
+      pal: { bg0: '#1a1220', bg1: '#07050b', band0: '#6b4a1c', band1: '#d8a94f', band2: '#ffeeb8', band3: '#3a2610', accent: '#ffe29a', glow: '#ffbe57', dust: 'rgba(255,215,150,' } },
+    { id: 'moss', band: 'stone', inner: 'wipe',
+      pal: { bg0: '#0c1a15', bg1: '#040908', band0: '#2c4235', band1: '#6f8f74', band2: '#b9d8b6', band3: '#16241b', accent: '#a8f0b4', glow: '#63d98a', dust: 'rgba(160,240,180,' } },
+    { id: 'cog', band: 'cog', inner: 'align',
+      pal: { bg0: '#1a1410', bg1: '#080605', band0: '#4a3a24', band1: '#b08a4a', band2: '#f0d49a', band3: '#241a10', accent: '#ffd489', glow: '#e0a63c', dust: 'rgba(255,205,130,' } },
+    { id: 'crystal', band: 'crystal', inner: 'chase',
+      pal: { bg0: '#150e26', bg1: '#060411', band0: '#4b3486', band1: '#a98ce8', band2: '#e8dcff', band3: '#241640', accent: '#dcc9ff', glow: '#a97bff', dust: 'rgba(210,180,255,' } },
+    { id: 'coral', band: 'coral', inner: 'wipe',
+      pal: { bg0: '#07202a', bg1: '#020a0e', band0: '#1f5f6b', band1: '#57c3c4', band2: '#c8fbfb', band3: '#0d3038', accent: '#8ef6f4', glow: '#3fd8dd', dust: 'rgba(150,245,250,' } },
+    { id: 'astral', band: 'astral', inner: 'chase',
+      pal: { bg0: '#0b1030', bg1: '#03050f', band0: '#2a3a7a', band1: '#7f9ee8', band2: '#e2ecff', band3: '#14184a', accent: '#cfe1ff', glow: '#7fb2ff', dust: 'rgba(180,215,255,' } },
+    { id: 'forge', band: 'obsidian', inner: 'orb',
+      pal: { bg0: '#1e0c0a', bg1: '#070302', band0: '#3a1a13', band1: '#c05a2c', band2: '#ffbe8e', band3: '#1a0a07', accent: '#ffb182', glow: '#ff6b2c', dust: 'rgba(255,160,110,' } },
+    { id: 'serpent', band: 'scale', inner: 'align',
+      pal: { bg0: '#101a12', bg1: '#040705', band0: '#2f4a2a', band1: '#8fae5c', band2: '#ececb0', band3: '#16210f', accent: '#e8e79a', glow: '#c9d96a', dust: 'rgba(225,235,150,' } }
+  ];
+
+  const RING_RADIUS = 132;
+  const RING_WIDTH = 38;
+  const MIN_ZOOM = 0.78;
+  const MAX_ZOOM = 6.0;
+  const REVEAL_ZOOM = 1.55;
+
+  const state = {
+    lang: lsGet('inf_ring_lang', 'en') === 'sk' ? 'sk' : 'en',
+    mode: 'ring',          // 'ring' | 'inner'
+    depth: 1,
+    seed: 101,
+    history: [],
+    layer: null,
+    scene: null,           // the inside-the-ring puzzle
+    cam: { x: 0, y: 0, zoom: 1, tx: 0, ty: 0, tzoom: 1 },
+    transition: null,
+    time: 0,
+    relics: [],
+    sparks: [],
+    ripples: []
+  };
+
+  // ---------- Audio ----------
+  let audioCtx = null;
+  let soundOn = lsGet('inf_ring_sound', '1') === '1';
+  function unlockAudio() {
+    if (!soundOn) return;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) { try { audioCtx = new AC(); } catch (_) {} }
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  function tone(freq, dur = 0.6, vol = 0.08, type = 'sine', second = 1.5) {
+    if (!soundOn || !audioCtx) return;
+    try {
+      const now = audioCtx.currentTime;
+      const o1 = audioCtx.createOscillator(), o2 = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o1.type = type; o2.type = 'triangle';
+      o1.frequency.setValueAtTime(freq, now);
+      o2.frequency.setValueAtTime(freq * second, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o1.connect(g); o2.connect(g); g.connect(audioCtx.destination);
+      o1.start(now); o2.start(now);
+      o1.stop(now + dur + 0.05); o2.stop(now + dur + 0.05);
+    } catch (_) {}
+  }
+  function playChime(freq, dur, vol) { tone(freq, dur, vol, 'sine', 1.5); }
+  function playThud(freq) { tone(freq, 0.32, 0.05, 'sine', 0.5); }
+
+  // ---------- Layer generation ----------
+  function createLayer(seed, depth) {
+    const rng = mulberry32(seed);
+    const realm = REALMS[(depth - 1) % REALMS.length];
+    const pal = realm.pal;
+
+    const runeGlyphs = ['ᛟ', 'ᚱ', 'ᚦ', 'ᚨ', 'ᚲ', 'ᛃ', 'ᛇ', 'ᛉ', 'ᛊ', 'ᛏ', 'ᛒ', 'ᛗ', 'ᛚ', 'ᛞ', '◈', '✧', '☽', '☼', 'ᚹ', 'ᛜ'];
+    const runeCount = 18 + Math.floor(rng() * 10);
+    const runes = [];
+    for (let i = 0; i < runeCount; i++) {
+      runes.push({
+        angle: (i / runeCount) * TAU + (rng() - 0.5) * 0.1,
+        glyph: runeGlyphs[Math.floor(rng() * runeGlyphs.length)],
+        size: 9 + rng() * 6,
+        alpha: 0.22 + rng() * 0.4,
+        rOff: (rng() - 0.5) * (RING_WIDTH - 14)
+      });
+    }
+
+    const scratches = [];
+    for (let i = 0; i < 34; i++) {
+      scratches.push({
+        angle: rng() * TAU,
+        rOff: (rng() - 0.5) * (RING_WIDTH - 8),
+        len: 5 + rng() * 16,
+        tilt: (rng() - 0.5) * 1.3,
+        alpha: 0.1 + rng() * 0.22
+      });
+    }
+
+    const portals = [];
+    const baseAngle = rng() * TAU;
+    for (let i = 0; i < 3; i++) {
+      const angle = baseAngle + (i * TAU) / 3 + (rng() - 0.5) * 0.6;
+      const r = RING_RADIUS + (rng() - 0.5) * (RING_WIDTH * 0.4);
+      portals.push({
+        index: i, angle, r,
+        x: Math.cos(angle) * r, y: Math.sin(angle) * r,
+        typeIdx: Math.floor(rng() * 6),
+        childSeed: ((seed * 1664525 + (i + 1) * 1013904223 + depth * 97) >>> 0) || (depth + i + 7),
+        pulseOffset: rng() * TAU,
+        radius: 17
+      });
+    }
+
+    const dust = [];
+    for (let i = 0; i < 46; i++) {
+      dust.push({
+        x: (rng() - 0.5) * 620, y: (rng() - 0.5) * 620,
+        r: 0.8 + rng() * 2.4, speed: 0.15 + rng() * 0.5,
+        phase: rng() * TAU, depth: 0.25 + rng() * 0.75
+      });
+    }
+
+    const layer = { seed, depth, realm, pal, runes, scratches, portals, dust, deco: {}, critters: [], relic: null };
+
+    // --- decorated detail, one flavour per world ---
+    const d = layer.deco;
+    if (realm.band === 'stone') {
+      d.moss = [];
+      for (let i = 0; i < 14; i++) d.moss.push({ a: rng() * TAU, off: (rng() - 0.5) * RING_WIDTH, s: 12 + rng() * 22, lobes: 4 + Math.floor(rng() * 4) });
+      d.cracks = [];
+      for (let i = 0; i < 5; i++) {
+        const a = rng() * TAU, pts = [];
+        let rr = RING_RADIUS + (rng() - 0.5) * RING_WIDTH;
+        for (let k = 0; k < 5; k++) { pts.push({ a: a + (k - 2) * 0.045, r: rr + (rng() - 0.5) * 9 }); }
+        d.cracks.push(pts);
+      }
+      d.segments = 22 + Math.floor(rng() * 6);
+      d.segOffset = rng() * TAU;
+    } else if (realm.band === 'cog') {
+      d.teeth = 26 + Math.floor(rng() * 8);
+      d.toothOffset = rng() * TAU;
+      d.rivets = 16;
+      d.cogs = [
+        { r: 46, teeth: 12, speed: 0.35, dir: 1, a: rng() * TAU },
+        { r: 74, teeth: 18, speed: -0.22, dir: -1, a: rng() * TAU },
+        { r: 26, teeth: 8, speed: 0.6, dir: 1, a: rng() * TAU }
+      ];
+    } else if (realm.band === 'crystal') {
+      d.spikes = [];
+      for (let i = 0; i < 15; i++) d.spikes.push({ a: rng() * TAU, len: 8 + rng() * 26, w: 3 + rng() * 6, tilt: (rng() - 0.5) * 0.7, bright: 0.5 + rng() * 0.5 });
+      d.facets = 30 + Math.floor(rng() * 12);
+      d.facetOffset = rng() * TAU;
+    } else if (realm.band === 'coral') {
+      d.wobA = rng() * TAU; d.wobF = 3 + rng() * 3; d.wobAmt = 3 + rng() * 4;
+      d.branches = [];
+      for (let i = 0; i < 12; i++) d.branches.push({ a: rng() * TAU, len: 10 + rng() * 24, sway: rng() * TAU, hue: rng() });
+      d.polyps = [];
+      for (let i = 0; i < 26; i++) d.polyps.push({ a: rng() * TAU, off: (rng() - 0.5) * RING_WIDTH, s: 1.4 + rng() * 2.6 });
+    } else if (realm.band === 'astral') {
+      d.stars = [];
+      for (let i = 0; i < 60; i++) d.stars.push({ x: (rng() - 0.5) * 1500, y: (rng() - 0.5) * 1500, s: 0.6 + rng() * 1.9, ph: rng() * TAU, sp: 0.4 + rng() * 1.6 });
+      d.bandStars = [];
+      for (let i = 0; i < 40; i++) d.bandStars.push({ a: rng() * TAU, off: (rng() - 0.5) * RING_WIDTH, s: 0.7 + rng() * 1.4, ph: rng() * TAU });
+      d.moons = [{ r: RING_RADIUS + 46, s: 5, sp: 0.16, ph: rng() * TAU }, { r: RING_RADIUS + 74, s: 3.2, sp: -0.11, ph: rng() * TAU }];
+    } else if (realm.band === 'obsidian') {
+      d.veins = [];
+      for (let i = 0; i < 7; i++) {
+        const a = rng() * TAU, pts = [];
+        let rr = RING_RADIUS + (rng() - 0.5) * RING_WIDTH;
+        for (let k = 0; k < 6; k++) { pts.push({ a: a + (k - 3) * 0.05 + (rng() - 0.5) * 0.02, r: rr + (rng() - 0.5) * 10 }); }
+        d.veins.push({ pts, ph: rng() * TAU });
+      }
+      d.flakes = 40;
+    } else if (realm.band === 'scale') {
+      d.rows = 3;
+      d.scales = 30;
+      d.headA = rng() * TAU;
+      d.breath = rng() * TAU;
+      d.horn = 1 + Math.floor(rng() * 2);
+    } else {
+      d.specs = [];
+      for (let i = 0; i < 6; i++) d.specs.push({ a: rng() * TAU, w: 0.2 + rng() * 0.5, ph: rng() * TAU });
+      d.rivets = 20;
+    }
+
+    // --- tappable life on the band ---
+    const critterKind = { metal: 'firefly', stone: 'mushroom', cog: 'gear', crystal: 'crystal', coral: 'bubble', astral: 'star', obsidian: 'ember', scale: 'eye' }[realm.band];
+    const nCrit = 5 + Math.floor(rng() * 3);
+    for (let i = 0; i < nCrit; i++) {
+      layer.critters.push({
+        kind: critterKind,
+        a: rng() * TAU,
+        off: (rng() - 0.5) * (RING_WIDTH + 26),
+        phase: rng() * TAU,
+        s: 0.7 + rng() * 0.7,
+        sp: 0.3 + rng() * 0.7,
+        touched: 0
+      });
+    }
+
+    // --- collectible relic ---
+    if (rng() < 0.55 || depth === 1) {
+      const ra = rng() * TAU;
+      const rr = 30 + rng() * 46;
+      layer.relic = {
+        id: realm.id + '-' + depth + '-' + Math.floor(rng() * 9999),
+        x: Math.cos(ra) * rr, y: Math.sin(ra) * rr,
+        ph: rng() * TAU,
+        taken: false
+      };
+    }
+    return layer;
+  }
+
+  // ---------- helpers for effects ----------
+  function addSparks(x, y, pal, n = 12, spread = 60) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU, sp = 20 + Math.random() * spread;
+      state.sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, dir: 0.55 + Math.random() * 0.6, col: pal.accent, size: 0.8 + Math.random() * 2.2 });
+    }
+  }
+  function addRipple(x, y, col, max = 90) {
+    state.ripples.push({ x, y, r: 4, max, life: 1, col });
+  }
+  function updateSparks(dt) {
+    for (let i = state.sparks.length - 1; i >= 0; i--) {
+      const s = state.sparks[i];
+      s.life -= dt * s.dir;
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      s.vx *= 0.96; s.vy = s.vy * 0.96 - 6 * dt;
+      if (s.life <= 0) state.sparks.splice(i, 1);
+    }
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const r = state.ripples[i];
+      r.r += (r.max - r.r) * dt * 4.5;
+      r.life -= dt * 1.5;
+      if (r.life <= 0) state.ripples.splice(i, 1);
+    }
+  }
+  function drawSparks(alpha, zoom) {
+    for (const s of state.sparks) {
+      ctx.save();
+      ctx.globalAlpha = alpha * Math.max(0, s.life);
+      ctx.fillStyle = s.col;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size / Math.max(1, zoom * 0.6), 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+    for (const r of state.ripples) {
+      ctx.save();
+      ctx.globalAlpha = alpha * Math.max(0, r.life) * 0.5;
+      ctx.strokeStyle = r.col;
+      ctx.lineWidth = 1.2 / Math.max(1, zoom * 0.5);
+      ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ---------- Critters ----------
+  function critterPos(c) {
+    const bob = Math.sin(state.time * c.sp + c.phase);
+    const wob = Math.cos(state.time * c.sp * 0.7 + c.phase * 1.3);
+    const r = RING_RADIUS + c.off + bob * 4;
+    const a = c.a + wob * 0.02;
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r, a, bob, wob };
+  }
+
+  function drawCritter(c, pal, alpha) {
+    const p = critterPos(c);
+    const t = state.time;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    if (c.kind === 'firefly') {
+      const blink = 0.35 + 0.65 * Math.pow(Math.max(0, Math.sin(t * 1.7 * c.sp + c.phase)), 1.6);
+      const g = ctx.createRadialGradient(0, 0, 0.5, 0, 0, 15 * c.s);
+      g.addColorStop(0, 'rgba(255,255,225,' + (0.95 * blink).toFixed(2) + ')');
+      g.addColorStop(0.3, pal.glow + '99');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, 15 * c.s, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fffbe6';
+      ctx.beginPath(); ctx.arc(0, 0, 1.7 * c.s, 0, TAU); ctx.fill();
+      // wings
+      ctx.globalAlpha = alpha * 0.35 * blink;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.ellipse(-1.5 * c.s, -1 * c.s, 2.4 * c.s, 1.1 * c.s, -0.6, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(1.5 * c.s, -1 * c.s, 2.4 * c.s, 1.1 * c.s, 0.6, 0, TAU); ctx.stroke();
+    } else if (c.kind === 'mushroom') {
+      const pulse = 0.8 + 0.2 * Math.sin(t * 1.1 + c.phase);
+      ctx.globalAlpha = alpha;
+      // stem
+      ctx.strokeStyle = '#cfd9c2'; ctx.lineWidth = 1.6 * c.s;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -5 * c.s); ctx.stroke();
+      // cap
+      const cg = ctx.createRadialGradient(0, -7 * c.s, 0.5, 0, -7 * c.s, 6.5 * c.s);
+      cg.addColorStop(0, '#e8ffe0');
+      cg.addColorStop(0.45, pal.glow);
+      cg.addColorStop(1, '#1d3a28');
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.ellipse(0, -7 * c.s, 5.4 * c.s, 3.6 * c.s, 0, Math.PI, TAU); ctx.fill();
+      ctx.globalAlpha = alpha * 0.5 * pulse;
+      ctx.strokeStyle = pal.accent; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.ellipse(0, -7 * c.s, 6.6 * c.s, 4.6 * c.s, 0, Math.PI, TAU); ctx.stroke();
+      // spore dots
+      ctx.globalAlpha = alpha * 0.6;
+      ctx.fillStyle = pal.accent;
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, -7 * c.s, 0.7 * c.s, 0, TAU); ctx.fill(); }
+    } else if (c.kind === 'gear') {
+      const rot = t * 0.5 * c.sp;
+      ctx.globalAlpha = alpha;
+      ctx.rotate(rot);
+      ctx.strokeStyle = pal.band1; ctx.lineWidth = 1.4 * c.s;
+      const teeth = 8, R = 5.4 * c.s;
+      ctx.beginPath();
+      for (let i = 0; i < teeth; i++) {
+        const a0 = (i / teeth) * TAU, a1 = a0 + 0.22;
+        ctx.moveTo(Math.cos(a0) * R, Math.sin(a0) * R);
+        ctx.lineTo(Math.cos(a0) * (R + 2.2 * c.s), Math.sin(a0) * (R + 2.2 * c.s));
+        ctx.lineTo(Math.cos(a1) * (R + 2.2 * c.s), Math.sin(a1) * (R + 2.2 * c.s));
+        ctx.lineTo(Math.cos(a1) * R, Math.sin(a1) * R);
+      }
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.35, 0, TAU); ctx.stroke();
+    } else if (c.kind === 'crystal') {
+      const tw = 0.6 + 0.4 * Math.sin(t * 2.2 + c.phase);
+      ctx.globalAlpha = alpha;
+      ctx.rotate(Math.sin(t * 0.3 + c.phase) * 0.15);
+      const cg = ctx.createLinearGradient(0, -12 * c.s, 0, 8 * c.s);
+      cg.addColorStop(0, '#ffffff');
+      cg.addColorStop(0.4, pal.band2);
+      cg.addColorStop(1, pal.band0);
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(0, -12 * c.s); ctx.lineTo(4 * c.s, -2 * c.s); ctx.lineTo(0, 8 * c.s); ctx.lineTo(-4 * c.s, -2 * c.s);
+      ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = alpha * 0.7 * tw;
+      ctx.strokeStyle = pal.accent; ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.globalAlpha = alpha * 0.35 * tw;
+      ctx.beginPath(); ctx.arc(0, 0, 13 * c.s, 0, TAU);
+      ctx.fillStyle = pal.glow; ctx.fill();
+    } else if (c.kind === 'bubble') {
+      const float = (t * 0.5 * c.sp + c.phase) % 1;
+      ctx.translate(0, -float * 14);
+      ctx.globalAlpha = alpha * (1 - float) * 0.9;
+      ctx.strokeStyle = pal.band2; ctx.lineWidth = 0.9;
+      const rr2 = 2.5 * c.s + float * 3;
+      ctx.beginPath(); ctx.arc(0, 0, rr2, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = alpha * (1 - float) * 0.35;
+      ctx.fillStyle = pal.accent;
+      ctx.beginPath(); ctx.arc(-rr2 * 0.3, -rr2 * 0.3, rr2 * 0.32, 0, TAU); ctx.fill();
+    } else if (c.kind === 'star') {
+      const tw = Math.pow(0.5 + 0.5 * Math.sin(t * 1.9 + c.phase), 2.2);
+      ctx.globalAlpha = alpha;
+      const g = ctx.createRadialGradient(0, 0, 0.4, 0, 0, 11 * c.s);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.25, pal.band2);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, 11 * c.s, 0, TAU); ctx.fill();
+      ctx.globalAlpha = alpha * (0.5 + tw * 0.5);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8;
+      const L = 5 * c.s + tw * 3;
+      ctx.beginPath();
+      ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.moveTo(0, -L); ctx.lineTo(0, L);
+      ctx.stroke();
+    } else if (c.kind === 'ember') {
+      const rise = (t * 0.35 * c.sp + c.phase) % 1;
+      ctx.translate(0, -rise * 20);
+      ctx.globalAlpha = alpha * (1 - rise);
+      ctx.fillStyle = pal.glow;
+      ctx.beginPath(); ctx.arc(0, 0, (1.2 + rise * 1.6) * c.s, 0, TAU); ctx.fill();
+      ctx.globalAlpha = alpha * (1 - rise) * 0.6;
+      ctx.beginPath(); ctx.arc(0, 0, (3 + rise * 3) * c.s, 0, TAU); ctx.fill();
+    } else if (c.kind === 'eye') {
+      const blink = Math.max(0, Math.sin(t * 0.6 + c.phase));
+      const open = 0.25 + 0.75 * Math.pow(blink, 0.35);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(12,22,10,0.9)';
+      ctx.beginPath(); ctx.ellipse(0, 0, 7 * c.s, 4.4 * c.s * open, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = pal.accent; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(0, 0, 7 * c.s, 4.4 * c.s * open, 0, 0, TAU); ctx.stroke();
+      if (open > 0.5) {
+        ctx.fillStyle = pal.band2;
+        ctx.beginPath(); ctx.ellipse(0, 0, 2.4 * c.s, 2.4 * c.s * open, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#0a1206';
+        ctx.beginPath(); ctx.ellipse(0, 0, 0.9 * c.s, 2.2 * c.s * open, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = alpha * 0.35;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(-1.2 * c.s, -1.2 * c.s * open, 0.7 * c.s, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- Ring band, one drawing per world ----------
+  function bandGradient(pal) {
+    const g = ctx.createRadialGradient(0, 0, RING_RADIUS - RING_WIDTH * 0.5, 0, 0, RING_RADIUS + RING_WIDTH * 0.5);
+    g.addColorStop(0, pal.band3);
+    g.addColorStop(0.18, pal.band0);
+    g.addColorStop(0.42, pal.band1);
+    g.addColorStop(0.62, pal.band2);
+    g.addColorStop(0.82, pal.band1);
+    g.addColorStop(1, pal.band3);
+    return g;
+  }
+
+  function drawHole(alpha, pal) {
+    // depth inside the ring: dark well with a faint breath of light
+    const g = ctx.createRadialGradient(0, 0, 6, 0, 0, RING_RADIUS - RING_WIDTH * 0.5 + 4);
+    g.addColorStop(0, '#000000');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.86)');
+    g.addColorStop(0.86, pal.bg1);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS - RING_WIDTH * 0.5 + 6, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawRimHighlights(pal, alpha, w) {
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.strokeStyle = pal.band2;
+    ctx.lineWidth = w || 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS - RING_WIDTH / 2 + 0.8, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = alpha * 0.5;
+    ctx.strokeStyle = pal.accent;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS + RING_WIDTH / 2 - 0.8, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawRunes(layer, alpha, zoom) {
+    if (zoom < 0.9) return;
+    const pal = layer.pal;
+    for (const r of layer.runes) {
+      ctx.save();
+      ctx.globalAlpha = alpha * r.alpha * clamp((zoom - 0.75) * 1.1, 0, 1);
+      ctx.translate(Math.cos(r.angle) * (RING_RADIUS + r.rOff), Math.sin(r.angle) * (RING_RADIUS + r.rOff));
+      ctx.rotate(r.angle + Math.PI / 2);
+      ctx.font = r.size + 'px Georgia, serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      // engraved look: dark recess + light edge
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillText(r.glyph, 0.5, 0.7);
+      ctx.fillStyle = pal.accent;
+      ctx.fillText(r.glyph, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  function drawScratches(layer, alpha, zoom) {
+    if (zoom < 1.1) return;
+    const pal = layer.pal;
+    ctx.save();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 0.7;
+    for (const s of layer.scratches) {
+      ctx.save();
+      ctx.globalAlpha = alpha * s.alpha * clamp((zoom - 1.0) * 1.4, 0, 1);
+      ctx.translate(Math.cos(s.angle) * (RING_RADIUS + s.rOff), Math.sin(s.angle) * (RING_RADIUS + s.rOff));
+      ctx.rotate(s.angle + Math.PI / 2 + s.tilt);
+      ctx.beginPath(); ctx.moveTo(-s.len / 2, 0); ctx.lineTo(s.len / 2, 0); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawBandMetal(layer, alpha, zoom) {
+    const pal = layer.pal, d = layer.deco;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = bandGradient(pal);
+    ctx.lineWidth = RING_WIDTH;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS, 0, TAU); ctx.stroke();
+
+    // specular sweep that slowly travels around the band
+    for (const s of d.specs) {
+      const a0 = s.a + state.time * 0.12 + s.ph;
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.5;
+      const g = ctx.createLinearGradient(Math.cos(a0) * RING_RADIUS, Math.sin(a0) * RING_RADIUS,
+        Math.cos(a0 + 0.5) * RING_RADIUS, Math.sin(a0 + 0.5) * RING_RADIUS);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.5, 'rgba(255,250,230,0.5)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = RING_WIDTH * 0.55;
+      ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS, a0, a0 + s.w); ctx.stroke();
+      ctx.restore();
+    }
+
+    // two rows of rivets
+    for (let row = 0; row < 2; row++) {
+      const rr = RING_RADIUS + (row === 0 ? -RING_WIDTH * 0.28 : RING_WIDTH * 0.28);
+      for (let i = 0; i < d.rivets; i++) {
+        const a = (i / d.rivets) * TAU + row * 0.09;
+        const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.fillStyle = pal.band3;
+        ctx.beginPath(); ctx.arc(x, y, 1.9, 0, TAU); ctx.fill();
+        ctx.globalAlpha = alpha * 0.7;
+        ctx.fillStyle = pal.band2;
+        ctx.beginPath(); ctx.arc(x - 0.4, y - 0.5, 1.1, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.restore();
+    drawRimHighlights(pal, alpha);
+    drawScratches(layer, alpha, zoom);
+    drawRunes(layer, alpha, zoom);
+  }
+
+  function drawBandStone(layer, alpha, zoom) {
+    const pal = layer.pal, d = layer.deco;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // mortar bed
+    ctx.strokeStyle = '#0d1712';
+    ctx.lineWidth = RING_WIDTH + 2;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS, 0, TAU); ctx.stroke();
+
+    // stone blocks
+    const seg = d.segments;
+    for (let i = 0; i < seg; i++) {
+      const a0 = d.segOffset + (i / seg) * TAU + 0.012;
+      const a1 = d.segOffset + ((i + 1) / seg) * TAU - 0.012;
+      const jitter = ((i * 37) % 11) / 11 - 0.5;
+      const rr = RING_RADIUS + jitter * 2.2;
+      const shade = 0.55 + ((i * 53) % 13) / 13 * 0.45;
+      ctx.globalAlpha = alpha * shade;
+      const g = ctx.createLinearGradient(
+        Math.cos((a0 + a1) / 2) * (rr - RING_WIDTH / 2), Math.sin((a0 + a1) / 2) * (rr - RING_WIDTH / 2),
+        Math.cos((a0 + a1) / 2) * (rr + RING_WIDTH / 2), Math.sin((a0 + a1) / 2) * (rr + RING_WIDTH / 2));
+      g.addColorStop(0, pal.band3);
+      g.addColorStop(0.45, pal.band1);
+      g.addColorStop(0.75, pal.band2);
+      g.addColorStop(1, pal.band0);
+      ctx.strokeStyle = g;
+      ctx.lineWidth = RING_WIDTH - 1.4;
+      ctx.beginPath(); ctx.arc(0, 0, rr, a0, a1); ctx.stroke();
+    }
+
+    // moss patches, growing from the inner edge outwards
+    for (const m of d.moss) {
+      const cx = Math.cos(m.a) * (RING_RADIUS + m.off * 0.4);
+      const cy = Math.sin(m.a) * (RING_RADIUS + m.off * 0.4);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.translate(cx, cy);
+      ctx.rotate(m.a + Math.PI / 2);
+      for (let k = 0; k < m.lobes; k++) {
+        const ang = (k / m.lobes) * TAU;
+        const rr2 = m.s * (0.35 + 0.2 * Math.sin(state.time * 0.6 + k + m.a));
+        const g = ctx.createRadialGradient(Math.cos(ang) * 3, Math.sin(ang) * 3, 0.5, 0, 0, rr2);
+        g.addColorStop(0, pal.band1);
+        g.addColorStop(1, 'rgba(20,40,28,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(Math.cos(ang) * 3, Math.sin(ang) * 3, rr2, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.fillStyle = pal.accent;
+      for (let k = 0; k < 5; k++) {
+        ctx.beginPath();
+        ctx.arc((k - 2) * 2.6, Math.sin(k * 1.7 + state.time) * 2.5, 0.7, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // cracks
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.strokeStyle = '#050b08';
+    ctx.lineWidth = 1.3;
+    for (const c of d.cracks) {
+      ctx.beginPath();
+      c.forEach((p, i) => {
+        const x = Math.cos(p.a) * p.r, y = Math.sin(p.a) * p.r;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    drawRimHighlights(pal, alpha, 1);
+    drawRunes(layer, alpha * 0.85, zoom);
+  }
+
+  function cogPath(r, teeth, rot, toothH) {
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a0 = rot + (i / teeth) * TAU;
+      const a1 = a0 + (TAU / teeth) * 0.46;
+      const a2 = a0 + (TAU / teeth) * 0.54;
+      const a3 = a0 + (TAU / teeth) * 0.82;
+      ctx.lineTo(Math.cos(a0) * r, Math.sin(a0) * r);
+      ctx.lineTo(Math.cos(a1) * (r + toothH), Math.sin(a1) * (r + toothH));
+      ctx.lineTo(Math.cos(a2) * (r + toothH), Math.sin(a2) * (r + toothH));
+      ctx.lineTo(Math.cos(a3) * r, Math.sin(a3) * r);
+    }
+    ctx.closePath();
+  }
+
+  function drawBandCog(layer, alpha, zoom) {
+    const pal = layer.pal, d = layer.deco;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // inner cogs floating in the dark of the hole
+    for (const c of d.cogs) {
+      ctx.save();
+      ctx.translate(Math.cos(c.a) * (c.r * 0.4), Math.sin(c.a) * (c.r * 0.4));
+      const rot = state.time * c.speed;
+      // soft backlight so the wheels read against the dark
+      const bl = ctx.createRadialGradient(0, 0, 1, 0, 0, c.r * 1.35);
+      bl.addColorStop(0, pal.band0 + '88');
+      bl.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.fillStyle = bl;
+      ctx.beginPath(); ctx.arc(0, 0, c.r * 1.35, 0, TAU); ctx.fill();
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.strokeStyle = pal.band1;
+      ctx.lineWidth = 2.4;
+      cogPath(c.r, c.teeth, rot, c.r * 0.12);
+      ctx.stroke();
+      ctx.globalAlpha = alpha * 0.6;
+      ctx.strokeStyle = pal.band2;
+      ctx.lineWidth = 1;
+      cogPath(c.r, c.teeth, rot, c.r * 0.12);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, c.r * 0.62, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = alpha * 0.42;
+      for (let s = 0; s < 6; s++) {
+        const a = rot + (s / 6) * TAU;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * c.r * 0.22, Math.sin(a) * c.r * 0.22);
+        ctx.lineTo(Math.cos(a) * c.r * 0.6, Math.sin(a) * c.r * 0.6);
+        ctx.stroke();
+      }
+      // hub
+      ctx.globalAlpha = alpha * 0.7;
+      ctx.fillStyle = pal.band2;
+      ctx.beginPath(); ctx.arc(0, 0, c.r * 0.1, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+
+    // the great wheel: the band itself is a gear
+    const rot = state.time * 0.08;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = bandGradient(pal);
+    cogPath(RING_RADIUS - RING_WIDTH * 0.42, d.teeth, rot, RING_WIDTH * 0.42);
+    ctx.fill();
+    ctx.strokeStyle = pal.band2;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // gear body ring
+    ctx.strokeStyle = pal.band0;
+    ctx.lineWidth = RING_WIDTH * 0.42;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS - RING_WIDTH * 0.22, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = alpha * 0.5;
+    ctx.strokeStyle = pal.band2;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS - RING_WIDTH * 0.5, 0, TAU); ctx.stroke();
+
+    // rivets and spokes
+    for (let i = 0; i < d.rivets; i++) {
+      const a = (i / d.rivets) * TAU + rot;
+      const x = Math.cos(a) * (RING_RADIUS - RING_WIDTH * 0.22), y = Math.sin(a) * (RING_RADIUS - RING_WIDTH * 0.22);
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.fillStyle = pal.band3;
+      ctx.beginPath(); ctx.arc(x, y, 1.7, 0, TAU); ctx.fill();
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.fillStyle = pal.band2;
+      ctx.beginPath(); ctx.arc(x - 0.3, y - 0.4, 0.9, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    drawRimHighlights(pal, alpha, 0.8);
+    drawRunes(layer, alpha * 0.7, zoom);
+  }
+
+  function drawBandCrystal(layer, alpha, zoom) {
+    const pal = layer.pal, d = layer.deco;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // dark crystal body
+    ctx.strokeStyle = pal.band3;
+    ctx.lineWidth = RING_WIDTH;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS, 0, TAU); ctx.stroke();
+
+    // facets across the band width
+    const rin = RING_RADIUS - RING_WIDTH / 2, rout = RING_RADIUS + RING_WIDTH / 2;
+    for (let i = 0; i < d.facets; i++) {
+      const a0 = d.facetOffset + (i / d.facets) * TAU;
+      const a1 = d.facetOffset + ((i + 1) / d.facets) * TAU;
+      const bright = 0.1 + ((i * 29) % 17) / 17 * 0.55;
+      const g = ctx.createLinearGradient(Math.cos(a0) * rin, Math.sin(a0) * rin, Math.cos(a0) * rout, Math.sin(a0) * rout);
+      g.addColorStop(0, pal.band0);
+      g.addColorStop(0.5, pal.band1);
+      g.addColorStop(1, pal.band2);
+      ctx.globalAlpha = alpha * bright;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a0) * rin, Math.sin(a0) * rin);
+      ctx.lineTo(Math.cos(a0) * rout, Math.sin(a0) * rout);
+      ctx.lineTo(Math.cos(a1) * rout, Math.sin(a1) * rout);
+      ctx.lineTo(Math.cos(a1) * rin, Math.sin(a1) * rin);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // outer spikes
+    for (const s of d.spikes) {
+      const x = Math.cos(s.a) * rout, y = Math.sin(s.a) * rout;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(s.a + Math.PI / 2 + s.tilt);
+      ctx.globalAlpha = alpha * s.bright;
+      const g = ctx.createLinearGradient(0, -s.len, 0, 4);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.4, pal.band2);
+      g.addColorStop(1, pal.band0);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, -s.len); ctx.lineTo(s.w, 2); ctx.lineTo(0, 5); ctx.lineTo(-s.w, 2);
+      ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = alpha * s.bright * 0.5;
+      ctx.strokeStyle = pal.accent; ctx.lineWidth = 0.6; ctx.stroke();
+      ctx.restore();
+    }
+    // inner shimmer
+    ctx.globalAlpha = alpha * (0.22 + 0.1 * Math.sin(state.time * 1.4));
+    const ig = ctx.createRadialGradient(0, 0, RING_RADIUS - RING_WIDTH, 0, 0, RING_RADIUS);
+    ig.addColorStop(0, 'rgba(0,0,0,0)');
+    ig.addColorStop(1, pal.glow + '66');
+    ctx.fillStyle = ig;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS, 0, TAU); ctx.fill();
+    ctx.restore();
+    drawRimHighlights(pal, alpha, 0.9);
+    drawRunes(layer, alpha * 0.9, zoom);
+  }
+
+  function coralRadius(a) {
+    return RING_RADIUS + Math.sin(a * 5 + state.time * 0.25) * 3 + Math.sin(a * 11) * 1.6;
+  }
+
+  function drawBandCoral(layer, alpha, zoom) {
+    const pal = layer.pal, d = layer.deco;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // wobbly organic band
+    ctx.beginPath();
+    for (let i = 0; i <= 96; i++) {
+      const a = (i / 96) * TAU;
+      const r = coralRadius(a);
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fillStyle = pal.band3;
+    ctx.fill();
+    ctx.strokeStyle = bandGradient(pal);
+    ctx.lineWidth = RING_WIDTH - 4;
+    ctx.beginPath();
+    for (let i = 0; i <= 96; i++) {
+      const a = (i / 96) * TAU;
+      const r = coralRadius(a);
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    // coral branches growing out
+    for (const b of d.branches) {
+      const base = coralRadius(b.a);
+      ctx.save();
+      ctx.translate(Math.cos(b.a) * (base + RING_WIDTH * 0.4), Math.sin(b.a) * (base + RING_WIDTH * 0.4));
+      ctx.rotate(b.a + Math.PI / 2 + Math.sin(state.time * 0.5 + b.sway) * 0.06);
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.strokeStyle = b.hue > 0.5 ? pal.band1 : pal.band0;
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      const L = b.len;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -L * 0.55); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -L * 0.4); ctx.lineTo(-L * 0.2, -L * 0.7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -L * 0.55); ctx.lineTo(L * 0.18, -L * 0.85); ctx.stroke();
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.fillStyle = pal.band2;
+      [[0, -L * 0.58], [-L * 0.21, -L * 0.72], [L * 0.19, -L * 0.87]].forEach(([tx, ty]) => {
+        ctx.beginPath(); ctx.arc(tx, ty, 1.5, 0, TAU); ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    // polyps along the band
+    for (const p of d.polyps) {
+      const r = coralRadius(p.a) + p.off;
+      ctx.globalAlpha = alpha * (0.5 + 0.3 * Math.sin(state.time * 1.2 + p.a * 4));
+      ctx.fillStyle = pal.band2;
+      ctx.beginPath(); ctx.arc(Math.cos(p.a) * r, Math.sin(p.a) * r, p.s, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    drawRimHighlights(pal, alpha * 0.6, 0.8);
+    drawRunes(layer, alpha * 0.7, zoom);
+  }
+
+  function drawBandAstral(layer, alpha, zoom) {
+    const pal = layer.pal, d = layer.deco;
+    ctx.save();
+
+    // faint band of darkness
+    ctx.globalAlpha = alpha * 0.75;
+    ctx.strokeStyle = 'rgba(8,10,26,0.95)';
+    ctx.lineWidth = RING_WIDTH;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.strokeStyle = bandGradient(pal);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS - RING_WIDTH / 2 + 2, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS + RING_WIDTH / 2 - 2, 0, TAU); ctx.stroke();
+
+    // stars inside the band
+    for (const s of d.bandStars) {
+      const r = RING_RADIUS + s.off;
+      const tw = 0.4 + 0.6 * Math.abs(Math.sin(state.time * 0.7 + s.ph));
+      ctx.globalAlpha = alpha * tw;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(Math.cos(s.a) * r, Math.sin(s.a) * r, s.s, 0, TAU); ctx.fill();
+    }
+
+    // wide star field beyond the ring
+    for (const s of d.stars) {
+      const tw = 0.25 + 0.75 * Math.abs(Math.sin(state.time * s.sp * 0.4 + s.ph));
+      ctx.globalAlpha = alpha * tw * 0.8;
+      ctx.fillStyle = s.s > 1.6 ? pal.band2 : '#dce8ff';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.s, 0, TAU); ctx.fill();
+    }
+
+    // orbiting moons with shadowed side
+    for (const m of d.moons) {
+      const a = m.ph + state.time * m.sp;
+      const x = Math.cos(a) * m.r, y = Math.sin(a) * m.r * 0.86;
+      ctx.globalAlpha = alpha * 0.95;
+      const g = ctx.createRadialGradient(x - m.s * 0.4, y - m.s * 0.4, m.s * 0.2, x, y, m.s * 1.6);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.45, pal.band2);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, m.s * 1.6, 0, TAU); ctx.fill();
+      ctx.fillStyle = pal.bg1;
+      ctx.beginPath(); ctx.arc(x + m.s * 0.55, y - m.s * 0.25, m.s * 0.92, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    drawRunes(layer, alpha * 0.85, zoom);
+  }
+
+  function drawBandObsidian(layer, alpha, zoom) {
+    const pal = layer.pal, d = layer.deco;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // black glass band
+    const g = ctx.createRadialGradient(0, 0, RING_RADIUS - RING_WIDTH / 2, 0, 0, RING_RADIUS + RING_WIDTH / 2);
+    g.addColorStop(0, '#0a0505');
+    g.addColorStop(0.4, '#1c0d09');
+    g.addColorStop(0.62, '#2e1610');
+    g.addColorStop(1, '#070303');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = RING_WIDTH;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS, 0, TAU); ctx.stroke();
+
+    // molten veins
+    for (const v of d.veins) {
+      const pulse = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(state.time * 1.3 + v.ph), 2);
+      ctx.globalAlpha = alpha * pulse;
+      ctx.strokeStyle = pal.glow;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      v.pts.forEach((p, i) => {
+        const x = Math.cos(p.a) * p.r, y = Math.sin(p.a) * p.r;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.globalAlpha = alpha * pulse * 0.85;
+      ctx.strokeStyle = '#fff1d6';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+    }
+
+    // glowing holes and hot outer edge
+    ctx.globalAlpha = alpha * 0.5;
+    ctx.strokeStyle = pal.band1;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS - RING_WIDTH / 2 + 1, 0, TAU); ctx.stroke();
+    ctx.restore();
+    drawRunes(layer, alpha * 0.8, zoom);
+  }
+
+  function drawBandScale(layer, alpha, zoom) {
+    const pal = layer.pal, d = layer.deco;
+    const breath = Math.sin(state.time * 0.8 + d.breath) * 1.6;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // the body: a thick serpent the ring is made of
+    const bodyW = RING_WIDTH + breath;
+    ctx.strokeStyle = '#101a10';
+    ctx.lineWidth = bodyW + 3;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = bandGradient(pal);
+    ctx.lineWidth = bodyW;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS, 0, TAU); ctx.stroke();
+
+    // scales in rows following the circle
+    const n = d.scales, rows = d.rows;
+    for (let r = 0; r < rows; r++) {
+      const rr = RING_RADIUS + (r - (rows - 1) / 2) * (bodyW / rows) * 0.94;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + r * 0.055;
+        ctx.save();
+        ctx.translate(Math.cos(a) * rr, Math.sin(a) * rr);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.strokeStyle = pal.band3;
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, (bodyW / rows) * 0.62, (bodyW / rows) * 0.34, 0, 0, Math.PI);
+        ctx.stroke();
+        // iridescent glint
+        ctx.globalAlpha = alpha * (0.1 + 0.25 * Math.abs(Math.sin(state.time * 0.9 + i * 0.4 + r)));
+        ctx.strokeStyle = pal.accent;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, (bodyW / rows) * 0.6, (bodyW / rows) * 0.32, 0, Math.PI * 0.15, Math.PI * 0.85);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // head lying along the band, looking the way the body coils
+    const ha = d.headA;
+    const hx = Math.cos(ha) * RING_RADIUS, hy = Math.sin(ha) * RING_RADIUS;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(ha + Math.PI / 2);
+    ctx.scale(1.5, 1.5);
+    ctx.globalAlpha = alpha;
+    // soft shadow so the head sits above the scales
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath(); ctx.ellipse(11, 7, 26, 8, 0, 0, TAU); ctx.fill();
+    const hg = ctx.createLinearGradient(-10, -14, 34, 14);
+    hg.addColorStop(0, pal.band3);
+    hg.addColorStop(0.45, pal.band1);
+    hg.addColorStop(1, pal.band2);
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.moveTo(-9, -13);
+    ctx.quadraticCurveTo(10, -18, 26, -10);
+    ctx.quadraticCurveTo(38, -4, 36, 1);
+    ctx.quadraticCurveTo(34, 8, 24, 11);
+    ctx.quadraticCurveTo(8, 17, -9, 13);
+    ctx.quadraticCurveTo(-14, 0, -9, -13);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+    // brow ridge and horns
+    ctx.strokeStyle = pal.band3; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(2, -12); ctx.quadraticCurveTo(-2, -22, -11, -24); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(12, -12); ctx.quadraticCurveTo(9, -20, 2, -23); ctx.stroke();
+    ctx.strokeStyle = pal.band2; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(2, -12); ctx.quadraticCurveTo(-2, -22, -11, -24); ctx.stroke();
+    // eye: slit pupil that blinks
+    const blink = Math.max(0, Math.sin(state.time * 0.5 + d.breath));
+    const open = 0.14 + 0.86 * Math.pow(blink, 0.35);
+    ctx.fillStyle = '#0a1206';
+    ctx.beginPath(); ctx.ellipse(15, -4.5, 6.4, 5.2 * open, -0.12, 0, TAU); ctx.fill();
+    const eg = ctx.createRadialGradient(15, -4.5, 0.4, 15, -4.5, 6);
+    eg.addColorStop(0, '#ffffff');
+    eg.addColorStop(0.45, pal.glow);
+    eg.addColorStop(1, 'rgba(20,40,10,0.9)');
+    ctx.fillStyle = eg;
+    ctx.beginPath(); ctx.ellipse(15, -4.5, 5.2, 4.2 * open, -0.12, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#08110a';
+    ctx.beginPath(); ctx.ellipse(15.4, -4.5, 1.5, 3.9 * open, -0.12, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.beginPath(); ctx.arc(13.2, -6.4, 1.2 * open, 0, TAU); ctx.fill();
+    // nostril, jaw line and tongue
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#0a1206';
+    ctx.beginPath(); ctx.arc(32, -1.6, 1.1, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(30, 3); ctx.quadraticCurveTo(18, 9, 2, 8); ctx.stroke();
+    ctx.strokeStyle = pal.glow; ctx.lineWidth = 1.2;
+    const tongue = 8 + 5 * Math.max(0, Math.sin(state.time * 0.7 + d.breath * 2));
+    ctx.beginPath(); ctx.moveTo(36, 1); ctx.lineTo(36 + tongue, 1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(36 + tongue * 0.7, 1); ctx.lineTo(36 + tongue, -3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(36 + tongue * 0.7, 1); ctx.lineTo(36 + tongue, 5); ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+    drawRunes(layer, alpha * 0.8, zoom);
+  }
+
+  function drawBand(layer, alpha, zoom) {
+    switch (layer.realm.band) {
+      case 'stone': drawBandStone(layer, alpha, zoom); break;
+      case 'cog': drawBandCog(layer, alpha, zoom); break;
+      case 'crystal': drawBandCrystal(layer, alpha, zoom); break;
+      case 'coral': drawBandCoral(layer, alpha, zoom); break;
+      case 'astral': drawBandAstral(layer, alpha, zoom); break;
+      case 'obsidian': drawBandObsidian(layer, alpha, zoom); break;
+      case 'scale': drawBandScale(layer, alpha, zoom); break;
+      default: drawBandMetal(layer, alpha, zoom);
+    }
+  }
+
+  // ---------- Portals ----------
+  function drawPortal(p, reveal, pal, alpha) {
+    const pulse = 0.72 + 0.28 * Math.sin(state.time * 2.4 + p.pulseOffset);
+    const rc = 14 + pulse * 2.5;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle + Math.PI / 2);
+
+    // aura
+    const ag = ctx.createRadialGradient(0, 0, 1, 0, 0, rc * 2.6);
+    ag.addColorStop(0, '#fff6e2');
+    ag.addColorStop(0.28, pal.glow + 'dd');
+    ag.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = alpha * reveal * (0.5 + 0.4 * pulse);
+    ctx.fillStyle = ag;
+    ctx.beginPath(); ctx.arc(0, 0, rc * 2.6, 0, TAU); ctx.fill();
+
+    // carved socket
+    ctx.globalAlpha = alpha * reveal;
+    ctx.fillStyle = 'rgba(6,4,10,0.86)';
+    ctx.beginPath(); ctx.arc(0, 0, rc, 0, TAU); ctx.fill();
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, rc, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = alpha * reveal * 0.6;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(0, 0, rc + 3.4, 0, TAU); ctx.stroke();
+
+    // glyph
+    const kind = p.typeIdx % 6;
+    ctx.globalAlpha = alpha * reveal;
+    ctx.strokeStyle = pal.accent;
+    ctx.fillStyle = pal.bg1;
+    ctx.lineWidth = 1.5;
+    const s = rc / 9;
+    ctx.scale(s, s);
+    if (kind === 0) {
+      ctx.beginPath(); ctx.arc(0, 0, 5.4, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, 4); ctx.moveTo(-3.2, -0.8); ctx.lineTo(0, -4); ctx.lineTo(3.2, -0.8); ctx.stroke();
+    } else if (kind === 1) {
+      ctx.beginPath(); ctx.moveTo(-6, -4); ctx.lineTo(-1, -0.5); ctx.lineTo(-3, 3); ctx.lineTo(6, 5); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, TAU); ctx.fillStyle = pal.accent; ctx.fill();
+    } else if (kind === 2) {
+      ctx.beginPath(); ctx.moveTo(-7.5, 0); ctx.quadraticCurveTo(0, -6, 7.5, 0); ctx.quadraticCurveTo(0, 6, -7.5, 0); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 2.4, 0, TAU); ctx.fillStyle = pal.accent; ctx.fill();
+      ctx.fillStyle = '#08060c';
+      ctx.beginPath(); ctx.arc(0, 0, 0.9, 0, TAU); ctx.fill();
+    } else if (kind === 3) {
+      ctx.beginPath(); ctx.arc(0, -0.5, 4.8, Math.PI, 0); ctx.lineTo(4.8, 6); ctx.lineTo(-4.8, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -4.4); ctx.lineTo(0, 5); ctx.stroke();
+    } else if (kind === 4) {
+      ctx.beginPath(); ctx.moveTo(0, -6.6); ctx.lineTo(4.8, 0); ctx.lineTo(0, 6.6); ctx.lineTo(-4.8, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.globalAlpha = alpha * reveal * 0.8;
+      ctx.beginPath(); ctx.moveTo(0, -6.6); ctx.lineTo(0, 6.6); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(0, 0, 5.6, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      for (let i = 0; i < 26; i++) {
+        const a = i * 0.34 + state.time * 0.6;
+        const rr = 0.6 + i * 0.17;
+        const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Relic ----------
+  function drawRelic(layer, alpha, zoom) {
+    const r = layer.relic;
+    if (!r || r.taken) return;
+    const bob = Math.sin(state.time * 1.3 + r.ph) * 4;
+    const spin = state.time * 0.5;
+    ctx.save();
+    ctx.translate(r.x, r.y + bob);
+    const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 26);
+    g.addColorStop(0, 'rgba(255,250,220,0.95)');
+    g.addColorStop(0.3, layer.pal.glow + '99');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = alpha * (0.6 + 0.25 * Math.sin(state.time * 2 + r.ph));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 26, 0, TAU); ctx.fill();
+
+    ctx.globalAlpha = alpha;
+    ctx.rotate(spin);
+    ctx.strokeStyle = layer.pal.accent;
+    ctx.fillStyle = layer.pal.band2;
+    ctx.lineWidth = 1.2;
+    // small octahedral gem
+    ctx.beginPath();
+    ctx.moveTo(0, -7); ctx.lineTo(5, 0); ctx.lineTo(0, 7); ctx.lineTo(-5, 0);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = alpha * 0.7;
+    ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(0, 7); ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---------- Scene composition ----------
+  function drawBackground(pal) {
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.44, 10, W * 0.5, H * 0.5, Math.max(W, H) * 0.8);
+    bg.addColorStop(0, pal.bg0);
+    bg.addColorStop(0.65, pal.bg1);
+    bg.addColorStop(1, '#000000');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawLayer(layer, camX, camY, zoom, alpha = 1) {
+    if (alpha <= 0.01 || !layer) return;
+    const pal = layer.pal;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camX, -camY);
+
+    // halo behind everything
+    const halo = ctx.createRadialGradient(0, 0, RING_RADIUS - 30, 0, 0, RING_RADIUS + 120);
+    halo.addColorStop(0, 'rgba(0,0,0,0)');
+    halo.addColorStop(0.5, pal.glow + '1f');
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(0, 0, RING_RADIUS + 120, 0, TAU); ctx.fill();
+
+    // dust with a touch of parallax
+    for (const d of layer.dust) {
+      const dy = Math.sin(state.time * d.speed + d.phase) * 10;
+      const dx = Math.cos(state.time * d.speed * 0.7 + d.phase) * 7;
+      const a = 0.14 + 0.28 * (0.5 + 0.5 * Math.sin(state.time * 1.3 + d.phase));
+      ctx.fillStyle = pal.dust + a.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(d.x + dx, d.y + dy, d.r / Math.sqrt(Math.max(1, zoom)), 0, TAU);
+      ctx.fill();
+    }
+
+    drawHole(alpha, pal);
+    drawBand(layer, alpha, zoom);
+
+    const reveal = clamp((zoom - 1.0) / (REVEAL_ZOOM - 0.85), 0.1, 1);
+    for (const p of layer.portals) drawPortal(p, reveal, pal, alpha);
+    for (const c of layer.critters) drawCritter(c, pal, alpha);
+    drawRelic(layer, alpha, zoom);
+    drawSparks(alpha, zoom);
+
+    ctx.restore();
+  }
+
+  // =====================================================================
+  //  INSIDE THE RING — four different ways inward
+  // =====================================================================
+  function innerGeom() {
+    const S = Math.min(W, H);
+    return { S, cx: W / 2, cy: H * 0.40, floorY: H * 0.72 };
+  }
+
+  function createScene(portal, depth, layer) {
+    const rng = mulberry32(portal.childSeed ^ 0x9e3779b9);
+    const kind = layer.realm.inner;
+    const scene = {
+      kind, seed: portal.childSeed, depth, realm: layer.realm, pal: layer.pal,
+      done: false, hintState: '', t0: performance.now(),
+      gates: [], aim: { active: false, cx: 0, cy: 0 }, flight: null, missed: false,
+      wipe: null, dial: null, chase: null
+    };
+
+    if (kind === 'orb') {
+      for (let i = 0; i < 3; i++) {
+        scene.gates.push({
+          index: i,
+          ox: (i - 1) * 0.30,
+          oy: i === 1 ? -0.28 : -0.12,
+          r: 0.085,
+          warp: rng() * TAU,
+          typeIdx: Math.floor(rng() * 6),
+          childSeed: ((portal.childSeed * 22695477 + (i + 1) * 1103515245 + depth * 7919) >>> 0) || (depth * 31 + i + 3)
+        });
+      }
+    } else if (kind === 'wipe') {
+      scene.wipe = { fog: null, fogW: 0, fogH: 0, revealed: 0, open: false, lastCheck: 0, strokes: 0, revealedAt: 0 };
+    } else if (kind === 'align') {
+      const target = -Math.PI / 2 + (rng() * 0.7 + 0.65) * (rng() < 0.5 ? 1 : -1);
+      scene.dial = {
+        angle: rng() * TAU, target, diff: 1, aligned: false, snapAt: 0,
+        teeth: 24, marks: 3 + Math.floor(rng() * 3), spin: 0
+      };
+    } else if (kind === 'chase') {
+      const n = 4;
+      const nodes = [];
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + (i / n) * TAU + 0.2;
+        nodes.push({ i, a, x: 0, y: 0, lit: 0, wrong: 0 });
+      }
+      const seq = [];
+      for (let s = 0; s < 4; s++) seq.push(Math.floor(rng() * n));
+      scene.chase = { nodes, seq, step: 0, playing: false, playIdx: 0, playAt: 0, wrongAt: 0 };
+    }
+    return scene;
+  }
+
+  function sceneGeom(scene) {
+    const { S, cx, cy } = innerGeom();
+    if (scene.kind === 'chase') {
+      const R = Math.min(S * 0.30, 130);
+      scene.chase.nodes.forEach(n => {
+        n.x = cx + Math.cos(n.a) * R;
+        n.y = cy + Math.sin(n.a) * R * 0.92;
+      });
+      return { R, cx, cy, S };
+    }
+    return { R: S * 0.30, cx, cy, S, orbX: cx, orbY: H * 0.74 };
+  }
+
+  function gateScreen(scene, g) {
+    const { S, cx, cy } = innerGeom();
+    return { x: cx + g.ox * S, y: cy + g.oy * S, r: Math.max(30, g.r * S) };
+  }
+
+  // ---------- themed backdrop of the inner world ----------
+  function innerBackdrop(scene, alpha, scale) {
+    const pal = scene.pal;
+    const { S, cx, cy } = innerGeom();
+    const band = scene.realm.band;
+    const t = state.time;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // vanishing glow
+    const vg = ctx.createRadialGradient(0, 0, 2, 0, 0, S * 0.7);
+    vg.addColorStop(0, pal.glow + '88');
+    vg.addColorStop(0.25, pal.glow + '22');
+    vg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(-cx, -cy, W, H);
+
+    const rings = 14;
+    const scroll = (t * 0.26) % 1;
+
+    if (band === 'cog') {
+      for (let i = rings - 1; i >= 0; i--) {
+        const f = (i / rings + scroll) % 1;
+        const r = S * 0.04 + Math.pow(f, 2.2) * S * 1.2;
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - f) * 0.7;
+        ctx.strokeStyle = f < 0.3 ? pal.band2 : pal.band1;
+        ctx.lineWidth = 1 + (1 - f) * 2;
+        cogPath(r, 14, t * (0.3 + f * 0.4) * (i % 2 ? 1 : -1), r * 0.06);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (band === 'crystal') {
+      for (let i = rings - 1; i >= 0; i--) {
+        const f = (i / rings + scroll) % 1;
+        const r = S * 0.04 + Math.pow(f, 2.2) * S * 1.2;
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - f) * 0.7;
+        ctx.strokeStyle = f < 0.3 ? pal.band2 : pal.band0;
+        ctx.lineWidth = 0.8 + (1 - f) * 2.4;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * TAU + t * 0.2 + f;
+          const x = Math.cos(a) * r, y = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+      // hanging shards
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU + t * 0.05;
+        const f = ((i * 0.37) + t * 0.1) % 1;
+        const r = S * 0.12 + Math.pow(f, 2) * S * 1.0;
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - f) * 0.5;
+        ctx.translate(Math.cos(a) * r, Math.sin(a) * r);
+        ctx.rotate(a + t * 0.4);
+        ctx.fillStyle = pal.band2;
+        ctx.beginPath(); ctx.moveTo(0, -10 * (1 - f) - 3); ctx.lineTo(5, 0); ctx.lineTo(0, 10 * (1 - f) + 3); ctx.lineTo(-5, 0);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    } else if (band === 'scale') {
+      // inside a living throat: ribbed rings that breathe
+      for (let i = rings - 1; i >= 0; i--) {
+        const f = (i / rings + scroll) % 1;
+        const r = S * 0.05 + Math.pow(f, 2.1) * S * 1.15;
+        const breath = 1 + 0.03 * Math.sin(t * 1.2 + f * 6);
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - f) * 0.8;
+        ctx.strokeStyle = f < 0.28 ? pal.band1 : pal.band0;
+        ctx.lineWidth = (1 - f) * 8 + 1;
+        ctx.beginPath();
+        for (let k = 0; k <= 40; k++) {
+          const a = (k / 40) * TAU;
+          const rr = r * breath * (1 + 0.05 * Math.sin(a * 6 + t * 0.8));
+          const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (band === 'coral') {
+      for (let i = rings - 1; i >= 0; i--) {
+        const f = (i / rings + scroll) % 1;
+        const r = S * 0.05 + Math.pow(f, 2.2) * S * 1.18;
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - f) * 0.65;
+        ctx.strokeStyle = f < 0.3 ? pal.band2 : pal.band1;
+        ctx.lineWidth = 0.9 + (1 - f) * 2.2;
+        ctx.beginPath();
+        for (let k = 0; k <= 60; k++) {
+          const a = (k / 60) * TAU;
+          const rr = r * (1 + 0.06 * Math.sin(a * 7 + t * 0.4 + f * 3));
+          const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+      // drifting bubbles
+      for (let i = 0; i < 22; i++) {
+        const a = (i * 1.7) % TAU;
+        const f = ((i * 0.13) + t * 0.06) % 1;
+        const r = S * (0.1 + f * 0.9);
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - f) * 0.4;
+        ctx.strokeStyle = pal.band2;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 2 + f * 4, 0, TAU); ctx.stroke();
+        ctx.restore();
+      }
+    } else if (band === 'astral') {
+      // star void with drifting constellations
+      for (let i = 0; i < 90; i++) {
+        const sx = Math.sin(i * 12.9898) * 43758.5453;
+        const px = (sx - Math.floor(sx)) * W - cx;
+        const sy = Math.sin(i * 78.233) * 12543.123;
+        const py = (sy - Math.floor(sy)) * H - cy;
+        const tw = 0.3 + 0.7 * Math.abs(Math.sin(t * 0.7 + i));
+        ctx.globalAlpha = alpha * tw * 0.9;
+        ctx.fillStyle = i % 7 === 0 ? pal.band2 : '#ffffff';
+        ctx.beginPath(); ctx.arc(px, py, i % 5 === 0 ? 1.6 : 0.9, 0, TAU); ctx.fill();
+      }
+      // slow nebulae
+      for (let i = 0; i < 3; i++) {
+        const a = t * 0.06 + i * 2.1;
+        const nx = Math.cos(a) * S * 0.28, ny = Math.sin(a * 0.8) * S * 0.2;
+        const g = ctx.createRadialGradient(nx, ny, 1, nx, ny, S * 0.4);
+        g.addColorStop(0, pal.band0 + '66');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = alpha * 0.5;
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(nx, ny, S * 0.4, 0, TAU); ctx.fill();
+      }
+    } else if (band === 'obsidian') {
+      for (let i = rings - 1; i >= 0; i--) {
+        const f = (i / rings + scroll) % 1;
+        const r = S * 0.05 + Math.pow(f, 2.2) * S * 1.18;
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - f) * 0.75;
+        ctx.strokeStyle = f < 0.3 ? pal.glow : pal.band1;
+        ctx.lineWidth = 0.8 + (1 - f) * 2.6;
+        ctx.beginPath();
+        for (let k = 0; k < 9; k++) {
+          const a = (k / 9) * TAU + t * 0.1 + f * 0.5;
+          const x = Math.cos(a) * r * (1 + 0.08 * Math.sin(k * 3 + t)), y = Math.sin(a) * r * (1 + 0.08 * Math.sin(k * 3 + t));
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.stroke();
+        ctx.restore();
+      }
+      // embers rising
+      for (let i = 0; i < 26; i++) {
+        const f = ((i * 0.19) + t * 0.12) % 1;
+        const a = (i * 2.3) % TAU;
+        const r = S * (0.05 + f * 0.6);
+        ctx.globalAlpha = alpha * (1 - f) * 0.7;
+        ctx.fillStyle = pal.glow;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r - f * 40, 1 + (1 - f) * 1.6, 0, TAU); ctx.fill();
+      }
+    } else if (band === 'stone') {
+      for (let i = rings - 1; i >= 0; i--) {
+        const f = (i / rings + scroll) % 1;
+        const r = S * 0.05 + Math.pow(f, 2.2) * S * 1.18;
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - f) * 0.65;
+        ctx.strokeStyle = f < 0.3 ? pal.band2 : pal.band0;
+        ctx.lineWidth = 1.5 + (1 - f) * 4;
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * TAU + f * 0.3;
+          const rr = r * (1 + ((k * 7) % 5) * 0.014);
+          const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.stroke();
+        ctx.restore();
+      }
+      // floating glowing spores
+      for (let i = 0; i < 24; i++) {
+        const f = ((i * 0.21) + t * 0.07) % 1;
+        const a = (i * 1.9) % TAU;
+        const r = S * (0.08 + f * 0.7);
+        ctx.globalAlpha = alpha * (1 - f) * 0.55;
+        ctx.fillStyle = pal.band2;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r + Math.sin(t + i) * 8, 1.4, 0, TAU); ctx.fill();
+      }
+    } else {
+      // default: carved arches (metal, the gilded inner sanctum)
+      for (let i = rings - 1; i >= 0; i--) {
+        const f = (i / rings + scroll) % 1;
+        const r = S * 0.05 + Math.pow(f, 2.3) * S * 1.2;
+        ctx.save();
+        ctx.globalAlpha = alpha * (1 - f) * 0.72;
+        ctx.strokeStyle = f < 0.3 ? pal.band2 : pal.band1;
+        ctx.lineWidth = 0.9 + (1 - f) * 2.8;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * TAU + t * 0.12 + f * 0.7;
+          const x = Math.cos(a) * r, y = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.stroke();
+        // little carved marks on the near arches
+        if (f < 0.35) {
+          ctx.globalAlpha = alpha * (1 - f) * 0.5;
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * TAU + t * 0.12 + f * 0.7 + 0.39;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 1.4, 0, TAU);
+            ctx.fillStyle = pal.band2; ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- scene 1: slingshot ----------
+  function pulledOrb(scene, geom) {
+    const a = scene.aim;
+    const base = { x: geom.orbX, y: geom.orbY };
+    if (!a.active) return { x: base.x, y: base.y, pull: 0, dirx: 0, diry: -1 };
+    let dx = a.cx - base.x, dy = a.cy - base.y;
+    const d = Math.hypot(dx, dy);
+    const maxPull = Math.min(150, Math.max(110, geom.S * 0.20));
+    if (d > maxPull && d > 0) { dx *= maxPull / d; dy *= maxPull / d; }
+    const pull = Math.hypot(dx, dy);
+    return { x: base.x + dx, y: base.y + dy, pull, dirx: pull > 0.5 ? -dx / pull : 0, diry: pull > 0.5 ? -dy / pull : -1 };
+  }
+
+  function aimTarget(scene, geom) {
+    const o = pulledOrb(scene, geom);
+    let best = null, bestPerp = Infinity;
+    if (o.pull > 18) {
+      for (const g of scene.gates) {
+        const gp = gateScreen(scene, g);
+        const vx = gp.x - o.x, vy = gp.y - o.y;
+        const proj = vx * o.dirx + vy * o.diry;
+        if (proj < 30) continue;
+        const perp = Math.abs(-vx * o.diry + vy * o.dirx);
+        if (perp < gp.r * 1.45 && perp < bestPerp) { bestPerp = perp; best = g; }
+      }
+    }
+    return { orb: o, gate: best };
+  }
+
+  function launchOrb(scene, geom) {
+    const t = aimTarget(scene, geom);
+    scene.aim.active = false;
+    if (t.orb.pull < 22) return;
+    const power = clamp(t.orb.pull / 120, 0, 1);
+    let target, gate = null;
+    if (t.gate) {
+      const gp = gateScreen(scene, t.gate);
+      gate = t.gate;
+      target = { x: gp.x, y: gp.y, r: Math.max(5, gp.r * 0.28) };
+      scene.missed = false;
+      playChime(587 + scene.depth * 12, 0.4, 0.07);
+    } else {
+      const dist = 260 + power * 520;
+      target = { x: geom.orbX + t.orb.dirx * dist, y: geom.orbY + t.orb.diry * dist, r: 6 };
+      scene.missed = true;
+      playThud(196);
+    }
+    scene.flight = { start: performance.now(), dur: 640 - power * 220, gate, from: { x: t.orb.x, y: t.orb.y }, to: target };
+  }
+
+  function drawOrbGlow(x, y, r, pal, alpha) {
+    const g = ctx.createRadialGradient(x, y, 1, x, y, r * 3);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.22, pal.band2);
+    g.addColorStop(0.5, pal.glow + 'aa');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r * 3, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fffdf4';
+    ctx.beginPath(); ctx.arc(x, y, r * 0.85, 0, TAU); ctx.fill();
+  }
+
+  function drawOrbScene(scene, alpha, scale) {
+    const pal = scene.pal;
+    const geom = sceneGeom(scene);
+    innerBackdrop(scene, alpha, scale);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    const aim = scene.flight ? null : aimTarget(scene, geom);
+
+    // gates: carved doorways floating in the depth
+    for (const g of scene.gates) {
+      const gp = gateScreen(scene, g);
+      const hot = !!(aim && aim.gate === g && aim.orb.pull > 18);
+      const pulse = 0.7 + 0.3 * Math.sin(state.time * 1.9 + g.warp);
+      const R = gp.r;
+
+      const ag = ctx.createRadialGradient(gp.x, gp.y, 2, gp.x, gp.y, R * (hot ? 3.2 : 2.1));
+      ag.addColorStop(0, '#fffaf0');
+      ag.addColorStop(0.22, pal.glow + 'cc');
+      ag.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = alpha * (hot ? 0.95 : 0.5) * pulse;
+      ctx.fillStyle = ag;
+      ctx.beginPath(); ctx.arc(gp.x, gp.y, R * (hot ? 3.2 : 2.1), 0, TAU); ctx.fill();
+
+      ctx.globalAlpha = alpha;
+      // dark throat
+      const tg = ctx.createRadialGradient(gp.x, gp.y, 2, gp.x, gp.y, R);
+      tg.addColorStop(0, 'rgba(0,0,0,0.96)');
+      tg.addColorStop(0.75, 'rgba(6,4,12,0.9)');
+      tg.addColorStop(1, 'rgba(6,4,12,0.35)');
+      ctx.fillStyle = tg;
+      ctx.beginPath(); ctx.arc(gp.x, gp.y, R, 0, TAU); ctx.fill();
+
+      // stone/wood arch with carved segments
+      ctx.strokeStyle = hot ? '#fff8e6' : pal.band2;
+      ctx.lineWidth = hot ? 3.4 : 2.2;
+      ctx.beginPath(); ctx.arc(gp.x, gp.y, R, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.strokeStyle = pal.band0;
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(gp.x, gp.y, R + 3.4, 0, TAU); ctx.stroke();
+      // carved notches
+      ctx.globalAlpha = alpha * (hot ? 0.9 : 0.5);
+      ctx.strokeStyle = hot ? '#fff3d4' : pal.band1;
+      ctx.lineWidth = 1.2;
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * TAU + state.time * 0.12;
+        ctx.beginPath();
+        ctx.moveTo(gp.x + Math.cos(a) * (R - 6), gp.y + Math.sin(a) * (R - 6));
+        ctx.lineTo(gp.x + Math.cos(a) * (R - 1.5), gp.y + Math.sin(a) * (R - 1.5));
+        ctx.stroke();
+      }
+      // glyph in the middle
+      ctx.globalAlpha = alpha * (hot ? 1 : 0.72);
+      ctx.strokeStyle = hot ? '#ffffff' : pal.band2;
+      ctx.lineWidth = 1.6;
+      const s2 = R / 9;
+      ctx.save();
+      ctx.translate(gp.x, gp.y);
+      ctx.scale(s2, s2);
+      const kind = g.typeIdx % 6;
+      if (kind === 0) {
+        ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -4.5); ctx.lineTo(0, 4.5); ctx.moveTo(-3.4, -1); ctx.lineTo(0, -4.5); ctx.lineTo(3.4, -1); ctx.stroke();
+      } else if (kind === 1) {
+        ctx.beginPath(); ctx.moveTo(-6.5, -4); ctx.lineTo(-1, -1); ctx.lineTo(-3, 3); ctx.lineTo(6.5, 5); ctx.stroke();
+      } else if (kind === 2) {
+        ctx.beginPath(); ctx.moveTo(-8, 0); ctx.quadraticCurveTo(0, -6, 8, 0); ctx.quadraticCurveTo(0, 6, -8, 0); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, 2.4, 0, TAU); ctx.fillStyle = pal.band2; ctx.fill();
+      } else if (kind === 3) {
+        ctx.beginPath(); ctx.arc(0, 0, 6, Math.PI, 0); ctx.lineTo(6, 6); ctx.lineTo(-6, 6); ctx.closePath(); ctx.stroke();
+      } else if (kind === 4) {
+        ctx.beginPath(); ctx.moveTo(0, -7.5); ctx.lineTo(5.5, 0); ctx.lineTo(0, 7.5); ctx.lineTo(-5.5, 0); ctx.closePath(); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(0, 0, 6.4, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 1.5); ctx.stroke();
+      }
+      ctx.restore();
+
+      // swirling motes inside the gate
+      ctx.globalAlpha = alpha * 0.6 * pulse;
+      for (let k = 0; k < 4; k++) {
+        const a2 = state.time * (0.5 + k * 0.2) + g.warp + k;
+        const rr = R * (0.2 + 0.5 * ((k + 1) / 5));
+        ctx.fillStyle = pal.band2;
+        ctx.beginPath();
+        ctx.arc(gp.x + Math.cos(a2) * rr, gp.y + Math.sin(a2) * rr, 1.2, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // slingshot / orb
+    const fl = scene.flight;
+    if (fl) {
+      const p = clamp((performance.now() - fl.start) / fl.dur, 0, 1);
+      const e = Math.pow(p, 1.45);
+      const ox = lerp(fl.from.x, fl.to.x, e);
+      const oy = lerp(fl.from.y, fl.to.y, e);
+      const orad = lerp(13, fl.to.r, e);
+      for (let k = 1; k <= 6; k++) {
+        const e2 = Math.max(0, e - k * 0.04);
+        const tx = lerp(fl.from.x, fl.to.x, e2);
+        const ty = lerp(fl.from.y, fl.to.y, e2);
+        ctx.globalAlpha = alpha * (0.26 - k * 0.035);
+        ctx.fillStyle = pal.band2;
+        ctx.beginPath(); ctx.arc(tx, ty, orad * (1 - k * 0.08), 0, TAU); ctx.fill();
+      }
+      drawOrbGlow(ox, oy, Math.max(3, orad), pal, alpha);
+    } else {
+      const o = pulledOrb(scene, geom);
+      ctx.globalAlpha = alpha;
+      if (o.pull > 0.5) {
+        // the band of the sling, tied to two posts
+        const base = { x: geom.orbX, y: geom.orbY };
+        ctx.strokeStyle = pal.band2;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(base.x, base.y + 16); ctx.lineTo(o.x, o.y); ctx.stroke();
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.fillStyle = pal.band1;
+        ctx.beginPath(); ctx.arc(base.x, base.y + 16, 4, 0, TAU); ctx.fill();
+        // predicted path
+        ctx.globalAlpha = alpha * 0.4;
+        ctx.setLineDash([4, 8]);
+        ctx.strokeStyle = pal.band2;
+        ctx.lineWidth = 1.4;
+        const reach = 300 + o.pull * 3;
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x + o.dirx * reach, o.y + o.diry * reach); ctx.stroke();
+        ctx.setLineDash([]);
+        // power aura
+        ctx.globalAlpha = alpha * 0.5 * clamp(o.pull / 100, 0, 1);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(o.x, o.y, 20 + o.pull * 0.1, 0, TAU); ctx.stroke();
+      }
+      drawOrbGlow(o.x, o.y, 13, pal, alpha);
+    }
+    ctx.restore();
+  }
+
+  // ---------- scene 2: wipe the mist ----------
+  function buildFog(scene) {
+    const pal = scene.pal;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(W * DPR));
+    c.height = Math.max(1, Math.round(H * DPR));
+    const g = c.getContext('2d');
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, pal.band3);
+    bg.addColorStop(0.5, pal.bg1);
+    bg.addColorStop(1, pal.band3);
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+
+    // billowing mist blobs
+    const rng = mulberry32(scene.seed ^ 0x1234);
+    for (let i = 0; i < 90; i++) {
+      const x = rng() * W, y = rng() * H;
+      const r = 40 + rng() * Math.max(W, H) * 0.35;
+      const a = 0.05 + rng() * 0.16;
+      const rg = g.createRadialGradient(x, y, 2, x, y, r);
+      rg.addColorStop(0, 'rgba(' + hexToRgb(pal.band1) + ',' + a.toFixed(2) + ')');
+      rg.addColorStop(0.7, 'rgba(' + hexToRgb(pal.band0) + ',' + (a * 0.5).toFixed(2) + ')');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg;
+      g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+
+    // fine speckle so it feels like real dust
+    for (let i = 0; i < 700; i++) {
+      g.globalAlpha = 0.02 + rng() * 0.12;
+      g.fillStyle = rng() > 0.5 ? pal.band1 : pal.band2;
+      g.fillRect(rng() * W, rng() * H, 1 + rng() * 1.6, 1 + rng() * 1.6);
+    }
+    g.globalAlpha = 1;
+
+    // swirling veils: short curls that give the mist a direction of flow
+    g.lineCap = 'round';
+    for (let i = 0; i < 130; i++) {
+      const x = rng() * W, y = rng() * H;
+      const r = 14 + rng() * 70;
+      const a0 = rng() * TAU;
+      const span = 0.4 + rng() * 1.5;
+      g.globalAlpha = 0.03 + rng() * 0.1;
+      g.strokeStyle = rng() > 0.45 ? pal.band2 : pal.band0;
+      g.lineWidth = 1 + rng() * 6;
+      g.beginPath();
+      g.arc(x, y, r, a0, a0 + span);
+      g.stroke();
+    }
+
+    // a soft key light from the upper left, dark corners
+    const key = g.createRadialGradient(W * 0.24, H * 0.2, 10, W * 0.24, H * 0.2, Math.max(W, H) * 0.85);
+    key.addColorStop(0, 'rgba(255,255,255,0.10)');
+    key.addColorStop(0.5, 'rgba(255,255,255,0.02)');
+    key.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalAlpha = 1;
+    g.fillStyle = key;
+    g.fillRect(0, 0, W, H);
+
+    const vig = g.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.2, W / 2, H * 0.45, Math.max(W, H) * 0.78);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.42)');
+    g.fillStyle = vig;
+    g.fillRect(0, 0, W, H);
+
+    scene.wipe.fog = c;
+    scene.wipe.fogW = W;
+    scene.wipe.fogH = H;
+  }
+
+  function hexToRgb(hex) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map(x => x + x).join('') : h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(',');
+  }
+
+  function fogDoor(scene) {
+    const { cx, cy, S } = innerGeom();
+    return { x: cx, y: cy + S * 0.02, r: Math.min(S * 0.17, 78) };
+  }
+
+  function wipeAt(scene, x, y) {
+    const w = scene.wipe;
+    if (!w.fog) return;
+    const g = w.fog.getContext('2d');
+    g.globalCompositeOperation = 'destination-out';
+    const r = Math.min(62, Math.max(34, W * 0.1));
+    const grad = g.createRadialGradient(x, y, r * 0.2, x, y, r);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(0.65, 'rgba(0,0,0,0.85)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    g.globalCompositeOperation = 'source-over';
+    w.strokes++;
+    // a few motes drift away
+    if (Math.random() < 0.5) addSparks(x, y, scene.pal, 2, 30);
+  }
+
+  function fogRevealPct(scene) {
+    const w = scene.wipe;
+    if (!w.fog) return 0;
+    const door = fogDoor(scene);
+    const g = w.fog.getContext('2d');
+    const half = door.r;
+    const sx = Math.max(0, (door.x - half) * DPR), sy = Math.max(0, (door.y - half) * DPR);
+    const sw = Math.min(w.fog.width - sx, half * 2 * DPR), sh = Math.min(w.fog.height - sy, half * 2 * DPR);
+    if (sw < 4 || sh < 4) return 0;
+    let data;
+    try { data = g.getImageData(sx, sy, Math.floor(sw), Math.floor(sh)).data; } catch (_) { return w.revealed; }
+    let clear = 0, total = 0;
+    for (let i = 3; i < data.length; i += 4 * 24) {
+      total++;
+      if (data[i] < 90) clear++;
+    }
+    return total ? clear / total : 0;
+  }
+
+  function drawDoor(scene, alpha, glow) {
+    const door = fogDoor(scene);
+    const pal = scene.pal;
+    const pulse = 0.75 + 0.25 * Math.sin(state.time * 2.2);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // stone archway standing in the mist
+    const W2 = door.r * 1.5, H2 = door.r * 2.1;
+    ctx.translate(door.x, door.y);
+    const g = ctx.createLinearGradient(-W2 / 2, -H2, W2 / 2, H2 * 0.5);
+    g.addColorStop(0, pal.band3);
+    g.addColorStop(0.5, '#241a12');
+    g.addColorStop(1, '#0a0705');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-W2 / 2, H2 * 0.55);
+    ctx.lineTo(-W2 / 2, -H2 * 0.25);
+    ctx.quadraticCurveTo(0, -H2 * 0.95, W2 / 2, -H2 * 0.25);
+    ctx.lineTo(W2 / 2, H2 * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = pal.band1;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // light leaking from the crack
+    const lg = ctx.createRadialGradient(0, -H2 * 0.05, 2, 0, -H2 * 0.05, door.r * 1.5);
+    lg.addColorStop(0, 'rgba(255,250,225,' + (0.55 + 0.3 * pulse).toFixed(2) + ')');
+    lg.addColorStop(0.35, pal.glow + '99');
+    lg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = alpha * (0.35 + glow * 0.65) * pulse;
+    ctx.fillStyle = lg;
+    ctx.beginPath(); ctx.arc(0, -H2 * 0.05, door.r * 1.5, 0, TAU); ctx.fill();
+
+    // seam that opens
+    ctx.globalAlpha = alpha * (0.35 + glow * 0.65);
+    ctx.strokeStyle = '#fff6dd';
+    ctx.lineWidth = 1.6 + glow * 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, H2 * 0.45);
+    ctx.lineTo(0, -H2 * 0.15);
+    ctx.quadraticCurveTo(-3, -H2 * 0.5, 0, -H2 * 0.72);
+    ctx.stroke();
+
+    // runes carved around the arch
+    ctx.globalAlpha = alpha * 0.5 * (0.4 + glow * 0.6);
+    ctx.fillStyle = pal.band2;
+    ctx.font = '11px Georgia, serif';
+    ctx.textAlign = 'center';
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI * 1.1 + (i / 6) * Math.PI * 0.8;
+      ctx.fillText(['ᛟ', 'ᚱ', 'ᚦ', 'ᚨ', 'ᚲ', 'ᛃ', 'ᛇ'][i], Math.cos(a) * (W2 * 0.62), -H2 * 0.2 + Math.sin(a) * (H2 * 0.34));
+    }
+    ctx.restore();
+  }
+
+  function drawWipeScene(scene, alpha, scale) {
+    const w = scene.wipe;
+    if (w.fogW !== Math.round(W) || w.fogH !== Math.round(H) || !w.fog) buildFog(scene);
+    innerBackdrop(scene, 1, 1);
+    // the door waits underneath
+    drawDoor(scene, alpha, w.revealed);
+    // mist on top
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(w.fog, 0, 0, W, H);
+    ctx.restore();
+
+    // slow volumetric drift over the mist so it never looks like a flat filter
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (let i = 0; i < 4; i++) {
+      const t = state.time * (0.05 + i * 0.013) + i * 1.9;
+      const bx = W * 0.5 + Math.cos(t) * W * (0.18 + i * 0.05);
+      const by = H * 0.42 + Math.sin(t * 1.3) * H * (0.08 + i * 0.03);
+      const br = Math.min(W, H) * (0.34 + i * 0.06);
+      const bg = ctx.createRadialGradient(bx, by, br * 0.15, bx, by, br);
+      bg.addColorStop(0, scene.pal.band1 + '1f');
+      bg.addColorStop(0.55, scene.pal.band0 + '12');
+      bg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+
+    if (w.revealed < 0.55) {
+      const door = fogDoor(scene);
+      const breathe = 0.5 + 0.5 * Math.sin(state.time * 1.5);
+      const g = ctx.createRadialGradient(door.x, door.y, 2, door.x, door.y, door.r * 2.6);
+      g.addColorStop(0, 'rgba(255,246,220,' + (0.13 + breathe * 0.07).toFixed(3) + ')');
+      g.addColorStop(0.45, scene.pal.glow + '2b');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(door.x, door.y, door.r * 2.6, 0, TAU); ctx.fill();
+      // a few motes drifting over the mist
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * TAU + state.time * 0.25;
+        const rr = door.r * (1.4 + 0.7 * Math.sin(state.time * 0.6 + i));
+        ctx.globalAlpha = alpha * (0.18 + 0.2 * Math.abs(Math.sin(state.time * 1.1 + i)));
+        ctx.fillStyle = scene.pal.band2;
+        ctx.beginPath();
+        ctx.arc(door.x + Math.cos(a) * rr, door.y + Math.sin(a) * rr * 0.9, 1.6, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (w.revealed > 0.5) {
+      // the reveal ring
+      const door = fogDoor(scene);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.35 * (0.6 + 0.4 * Math.sin(state.time * 3));
+      ctx.strokeStyle = scene.pal.band2;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(door.x, door.y, door.r * 1.9, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ---------- scene 3: align the dial ----------
+  function dialGeom() {
+    const { S, cx, cy } = innerGeom();
+    return { cx, cy, R: Math.min(S * 0.33, 150) };
+  }
+
+  function drawAlignScene(scene, alpha, scale) {
+    const pal = scene.pal, d = scene.dial;
+    const { cx, cy, R } = dialGeom();
+    innerBackdrop(scene, alpha, scale);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(cx, cy);
+
+    // outer track with teeth
+    ctx.save();
+    ctx.strokeStyle = pal.band0;
+    ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = pal.band3;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, R + 7, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, R - 7, 0, TAU); ctx.stroke();
+    for (let i = 0; i < d.teeth; i++) {
+      const a = (i / d.teeth) * TAU;
+      ctx.globalAlpha = alpha * 0.6;
+      ctx.strokeStyle = pal.band1;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (R - 7), Math.sin(a) * (R - 7));
+      ctx.lineTo(Math.cos(a) * (R + 7), Math.sin(a) * (R + 7));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // the rotating dial
+    ctx.save();
+    ctx.rotate(d.angle);
+    ctx.strokeStyle = pal.band1;
+    ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.arc(0, 0, R - 22, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = pal.band2;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, R - 22, 0, TAU); ctx.stroke();
+
+    // its mark: a notch pointing outward
+    ctx.fillStyle = d.aligned ? '#ffffff' : pal.band2;
+    ctx.beginPath();
+    ctx.moveTo(0, R - 18); ctx.lineTo(6, R - 30); ctx.lineTo(-6, R - 30);
+    ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = alpha * (d.aligned ? 1 : 0.85);
+    // three small runes travelling with the dial
+    ctx.font = '13px Georgia, serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = pal.band2;
+    for (let i = 0; i < d.marks; i++) {
+      const a = -Math.PI / 2 + (i + 1) * (TAU / (d.marks + 1));
+      ctx.save();
+      ctx.rotate(a + Math.PI / 2);
+      ctx.fillText(['ᛟ', 'ᛃ', 'ᛇ', 'ᛊ'][i % 4], 0, -(R - 22));
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // fixed mark on top
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = d.aligned ? '#fffbe8' : pal.band2;
+    ctx.beginPath();
+    ctx.moveTo(0, -R + 6); ctx.lineTo(7, -R + 20); ctx.lineTo(-7, -R + 20);
+    ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = alpha * 0.5;
+    ctx.strokeStyle = d.aligned ? '#ffffff' : pal.band1;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0, -R + 20); ctx.lineTo(0, -R + 44); ctx.stroke();
+
+    // hub with the seam
+    const hubR = R * 0.34;
+    const hg = ctx.createRadialGradient(0, 0, 2, 0, 0, hubR);
+    hg.addColorStop(0, pal.band3);
+    hg.addColorStop(0.7, pal.band0);
+    hg.addColorStop(1, '#070505');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(0, 0, hubR, 0, TAU); ctx.fill();
+    ctx.strokeStyle = pal.band1;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, hubR, 0, TAU); ctx.stroke();
+    // carved runes on the hub
+    ctx.globalAlpha = alpha * 0.7;
+    ctx.fillStyle = pal.band2;
+    ctx.font = Math.round(hubR * 0.5) + 'px Georgia, serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(d.aligned ? '◈' : 'ᛝ', 0, 1);
+
+    // the seam glows when aligned
+    if (d.aligned) {
+      ctx.globalAlpha = alpha * (0.5 + 0.4 * Math.sin(state.time * 3.4));
+      const sg = ctx.createRadialGradient(0, 0, 2, 0, 0, hubR * 2.2);
+      sg.addColorStop(0, 'rgba(255,252,235,0.85)');
+      sg.addColorStop(0.35, pal.glow + '77');
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(0, 0, hubR * 2.2, 0, TAU); ctx.fill();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#fff8e2';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -hubR * 0.8); ctx.lineTo(0, hubR * 0.8); ctx.stroke();
+    }
+    // distance hint ring
+    if (!d.aligned) {
+      const off = Math.abs(((d.angle - d.target) % TAU + TAU) % TAU);
+      const closeness = clamp(1 - Math.min(off, TAU - off) / 1.2, 0, 1);
+      ctx.globalAlpha = alpha * (0.12 + closeness * 0.4);
+      ctx.strokeStyle = pal.band2;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(0, 0, R - 44, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---------- scene 4: follow the lights ----------
+  function playChaseSequence(scene) {
+    const c = scene.chase;
+    c.playing = true; c.playIdx = 0; c.playAt = performance.now() + 260;
+    c.step = 0;
+  }
+
+  function drawChaseScene(scene, alpha, scale) {
+    const pal = scene.pal, c = scene.chase;
+    innerBackdrop(scene, alpha, scale);
+    const { cx, cy, R } = sceneGeom(scene);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // a faint constellation circle joins the nodes
+    ctx.strokeStyle = pal.band0;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = alpha * 0.35;
+    ctx.beginPath(); ctx.ellipse(cx, cy, R, R * 0.92, 0, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = alpha;
+
+    for (const n of c.nodes) {
+      const lit = n.lit > 0.02;
+      const wrong = n.wrong > 0.02;
+      const baseA = lit ? 1 : 0.55;
+      const g = ctx.createRadialGradient(n.x, n.y, 1, n.x, n.y, 46);
+      g.addColorStop(0, lit ? '#ffffff' : pal.band2);
+      g.addColorStop(0.22, wrong ? '#ff6b6b' : pal.glow + (lit ? 'ee' : '77'));
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = alpha * baseA * (lit ? 1 : 0.55 + 0.15 * Math.sin(state.time * 2 + n.i));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(n.x, n.y, 46, 0, TAU); ctx.fill();
+
+      ctx.globalAlpha = alpha * baseA;
+      ctx.strokeStyle = lit ? '#fffdf3' : pal.band1;
+      ctx.lineWidth = lit ? 2.6 : 1.4;
+      ctx.beginPath(); ctx.arc(n.x, n.y, 17, 0, TAU); ctx.stroke();
+      // inner star
+      ctx.fillStyle = lit ? '#ffffff' : pal.band2;
+      const L = lit ? 8 : 5;
+      ctx.beginPath();
+      ctx.moveTo(n.x - L, n.y); ctx.lineTo(n.x + L, n.y);
+      ctx.moveTo(n.x, n.y - L); ctx.lineTo(n.x, n.y + L);
+      ctx.strokeStyle = lit ? '#ffffff' : pal.band2;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(n.x, n.y, 2, 0, TAU); ctx.fill();
+    }
+
+    // progress pips
+    ctx.globalAlpha = alpha * 0.95;
+    for (let i = 0; i < c.seq.length; i++) {
+      const px = cx + (i - (c.seq.length - 1) / 2) * 20;
+      const py = cy + R * 0.92 + 42;
+      const done = i < c.step;
+      if (done) {
+        const pg = ctx.createRadialGradient(px, py, 0.5, px, py, 12);
+        pg.addColorStop(0, '#ffffff');
+        pg.addColorStop(0.4, pal.band2);
+        pg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath(); ctx.arc(px, py, 12, 0, TAU); ctx.fill();
+      }
+      ctx.fillStyle = done ? '#fffdf4' : 'rgba(255,255,255,0.32)';
+      ctx.beginPath();
+      ctx.arc(px, py, done ? 4.6 : 3.6, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = done ? pal.band2 : 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(px, py, done ? 7 : 5.4, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawScene(scene, alpha = 1, scale = 1) {
+    if (!scene || alpha <= 0.01) return;
+    if (scene.kind === 'wipe') drawWipeScene(scene, alpha, scale);
+    else if (scene.kind === 'align') drawAlignScene(scene, alpha, scale);
+    else if (scene.kind === 'chase') drawChaseScene(scene, alpha, scale);
+    else drawOrbScene(scene, alpha, scale);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    drawSparks(alpha, 1);
+    ctx.restore();
+  }
+
+  // ---------- DOM ----------
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const btnBack = document.getElementById('btn-back');
+  const depthLabel = document.getElementById('depth-label');
+  const realmName = document.getElementById('realm-name');
+  const btnLang = document.getElementById('btn-lang');
+  const btnSound = document.getElementById('btn-sound');
+  const hintPill = document.getElementById('hint-pill');
+  const zoomReadout = document.getElementById('zoom-readout');
+  const btnZoomOut = document.getElementById('btn-zoom-out');
+  const btnZoomIn = document.getElementById('btn-zoom-in');
+  const btnCenter = document.getElementById('btn-center');
+  const controlsRow = document.getElementById('controls-row');
+  const relicBadge = document.getElementById('relic-badge');
+  const banner = document.getElementById('banner');
+  const bannerSub = banner.querySelector('.b-sub');
+  const bannerName = banner.querySelector('.b-name');
+  const toastEl = document.getElementById('toast');
+
+  let W = 390, H = 844, DPR = 1;
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (state.scene && state.scene.kind === 'wipe' && state.scene.wipe) { state.scene.wipe.fog = null; }
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- relics ----------
+  try { state.relics = JSON.parse(lsGet('inf_ring_relics', '[]')) || []; } catch (_) { state.relics = []; }
+  function relicCount() { return state.relics.length; }
+  function saveRelics() { lsSet('inf_ring_relics', JSON.stringify(state.relics)); }
+
+  let toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+
+  let bannerTimer = null;
+  function showBanner(layer) {
+    const t = I18N[state.lang];
+    const r = t.realms[REALMS.indexOf(layer.realm)];
+    bannerSub.textContent = t.depth(layer.depth);
+    bannerName.textContent = r[0];
+    banner.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => banner.classList.remove('show'), 2100);
+  }
+
+  // ---------- HUD ----------
+  function updateHUD() {
+    const t = I18N[state.lang];
+    const inScene = state.mode === 'inner' && state.scene;
+    depthLabel.textContent = t.depth(state.depth);
+    realmName.textContent = inScene ? t.innerTitle : t.realms[REALMS.indexOf(state.layer.realm)][0];
+    btnBack.disabled = !!state.transition || (!inScene && state.history.length === 0);
+    btnLang.textContent = state.lang.toUpperCase();
+    btnSound.textContent = soundOn ? '🔊' : '🔇';
+    controlsRow.style.display = inScene ? 'none' : 'flex';
+    relicBadge.textContent = '✦ ' + relicCount();
+
+    if (inScene) {
+      const s = state.scene;
+      if (s.kind === 'orb') hintPill.textContent = s.missed ? t.hintOrbMiss : t.hintOrb;
+      else if (s.kind === 'wipe') hintPill.textContent = s.wipe.revealed > 0.5 ? t.hintWipeDone : t.hintWipe;
+      else if (s.kind === 'align') hintPill.textContent = s.dial.aligned ? t.hintAlignDone : t.hintAlign;
+      else hintPill.textContent = s.chase.wrongAt > 0 && performance.now() - s.chase.wrongAt < 1400 ? t.hintChaseWrong : t.hintChase;
+      return;
+    }
+
+    zoomReadout.textContent = state.cam.zoom.toFixed(1) + '×';
+    if (state.cam.zoom < REVEAL_ZOOM) {
+      hintPill.textContent = t.hintZoom;
+    } else {
+      const closest = findClosestVisiblePortal();
+      if (closest) hintPill.textContent = t.hintTap(t.portals[closest.typeIdx]);
+      else if (state.layer.relic && !state.layer.relic.taken) hintPill.textContent = t.hintRelic;
+      else hintPill.textContent = t.hintExplore;
+    }
+  }
+
+  function screenToWorld(sx, sy) {
+    return { x: (sx - W / 2) / state.cam.zoom + state.cam.x, y: (sy - H / 2) / state.cam.zoom + state.cam.y };
+  }
+  function worldToScreen(wx, wy) {
+    return { x: (wx - state.cam.x) * state.cam.zoom + W / 2, y: (wy - state.cam.y) * state.cam.zoom + H / 2 };
+  }
+  function findClosestVisiblePortal() {
+    if (!state.layer || state.cam.zoom < REVEAL_ZOOM) return null;
+    let best = null, bestDist = Infinity;
+    for (const p of state.layer.portals) {
+      const s = worldToScreen(p.x, p.y);
+      if (s.x > 26 && s.x < W - 26 && s.y > 78 && s.y < H - 120) {
+        const d = Math.hypot(s.x - W / 2, s.y - H / 2);
+        if (d < bestDist) { bestDist = d; best = p; }
+      }
+    }
+    return best;
+  }
+  function clampCam() {
+    state.cam.tzoom = clamp(state.cam.tzoom, MIN_ZOOM, MAX_ZOOM);
+    const limit = RING_RADIUS + 90;
+    state.cam.tx = clamp(state.cam.tx, -limit, limit);
+    state.cam.ty = clamp(state.cam.ty, -limit, limit);
+  }
+
+  // ---------- Transitions ----------
+  function openInner(portal) {
+    if (state.transition || state.mode !== 'ring') return;
+    unlockAudio();
+    playChime(392 + (state.depth % 6) * 58, 0.7, 0.08);
+    const scene = createScene(portal, state.depth, state.layer);
+    const finish = () => {
+      if (!state.transition) return;
+      clearTimeout(state.transition.fallbackTimer);
+      state.mode = 'inner';
+      state.scene = scene;
+      state.transition = null;
+      if (scene.kind === 'wipe') buildFog(scene);
+      if (scene.kind === 'chase') playChaseSequence(scene);
+      updateHUD();
+    };
+    state.transition = {
+      type: 'enter', start: performance.now(), dur: 820,
+      fromLayer: state.layer, scene, portalX: portal.x, portalY: portal.y,
+      startCam: { ...state.cam }, finish, fallbackTimer: setTimeout(finish, 1000)
+    };
+    updateHUD();
+  }
+
+  function completeScene(scene, childSeed) {
+    if (state.transition) return;
+    const nextDepth = state.depth + 1;
+    const nextLayer = createLayer(childSeed, nextDepth);
+    state.history.push({ seed: state.seed, depth: state.depth });
+    playChime(523 + nextDepth * 14, 1.0, 0.09);
+
+    const finish = () => {
+      if (!state.transition) return;
+      clearTimeout(state.transition.fallbackTimer);
+      state.mode = 'ring';
+      state.scene = null;
+      state.seed = nextLayer.seed;
+      state.depth = nextLayer.depth;
+      state.layer = nextLayer;
+      state.cam = { x: 0, y: 0, zoom: 1, tx: 0, ty: 0, tzoom: 1 };
+      state.transition = null;
+      updateHUD();
+      showBanner(nextLayer);
+    };
+    state.transition = {
+      type: 'gate', start: performance.now(), dur: 900,
+      scene, toLayer: nextLayer, finish, fallbackTimer: setTimeout(finish, 1050)
+    };
+    updateHUD();
+  }
+
+  function goBack() {
+    if (state.transition) return;
+    unlockAudio();
+    playChime(294, 0.5, 0.06);
+
+    if (state.mode === 'inner') {
+      const layer = state.layer, scene = state.scene;
+      const finish = () => {
+        if (!state.transition) return;
+        clearTimeout(state.transition.fallbackTimer);
+        state.mode = 'ring';
+        state.scene = null;
+        state.transition = null;
+        updateHUD();
+      };
+      state.transition = {
+        type: 'back', start: performance.now(), dur: 540, scene, fromLayer: layer, toLayer: layer,
+        finish, fallbackTimer: setTimeout(finish, 700)
+      };
+      updateHUD();
+      return;
+    }
+
+    if (state.history.length === 0) return;
+    const prev = state.history.pop();
+    const prevLayer = createLayer(prev.seed, prev.depth);
+    const finish = () => {
+      if (!state.transition) return;
+      clearTimeout(state.transition.fallbackTimer);
+      state.seed = prevLayer.seed;
+      state.depth = prevLayer.depth;
+      state.layer = prevLayer;
+      state.cam = { x: 0, y: 0, zoom: 1, tx: 0, ty: 0, tzoom: 1 };
+      state.transition = null;
+      updateHUD();
+      showBanner(prevLayer);
+    };
+    state.transition = {
+      type: 'back', start: performance.now(), dur: 620, scene: null,
+      fromLayer: state.layer, toLayer: prevLayer, finish, fallbackTimer: setTimeout(finish, 780)
+    };
+    updateHUD();
+  }
+
+  // ---------- scene logic ----------
+  function updateScene() {
+    const s = state.scene;
+    if (!s) return;
+    const now = performance.now();
+
+    if (s.kind === 'orb' && s.flight) {
+      if (now - s.flight.start >= s.flight.dur) {
+        const g = s.flight.gate;
+        s.flight = null;
+        if (g) { addSparks(gateScreen(s, g).x, gateScreen(s, g).y, s.pal, 18, 90); completeScene(s, g.childSeed); }
+        updateHUD();
+      }
+    } else if (s.kind === 'wipe') {
+      if (s.wipe.fog && now - s.wipe.lastCheck > 220) {
+        s.wipe.lastCheck = now;
+        const p = fogRevealPct(s);
+        if (p > s.wipe.revealed) {
+          s.wipe.revealed = p;
+          if (p > 0.5 && !s.wipe.open) { s.wipe.open = true; playChime(659, 0.6, 0.06); }
+        }
+      }
+    } else if (s.kind === 'chase') {
+      const c = s.chase;
+      for (const n of c.nodes) {
+        n.lit = Math.max(0, n.lit - 0.05);
+        n.wrong = Math.max(0, n.wrong - 0.05);
+      }
+      if (c.playing && now >= c.playAt) {
+        if (c.playIdx > 0) c.nodes[c.seq[c.playIdx - 1]].lit = 1;
+        if (c.playIdx >= c.seq.length) {
+          c.playing = false;
+          c.step = 0;
+          playChime(523, 0.3, 0.04);
+        } else {
+          c.nodes[c.seq[c.playIdx]].lit = 1.4;
+          playChime(392 + c.seq[c.playIdx] * 90, 0.35, 0.05);
+          c.playIdx++;
+          c.playAt = now + 520;
+          updateHUD();
+        }
+      }
+    }
+  }
+
+  // ---------- pointer ----------
+  const pointers = new Map();
+  let dragMoved = 0, lastSingle = null, lastPinchDist = null, lastPinchMid = null;
+  let wipeLast = null, dialLast = null;
+
+  function scenePointerDown(s, x, y) {
+    const now = performance.now();
+    if (s.kind === 'orb') {
+      if (s.flight) return;
+      s.missed = false;
+      s.aim = { active: true, cx: x, cy: y };
+      updateHUD();
+    } else if (s.kind === 'wipe') {
+      wipeAt(s, x, y);
+      wipeLast = { x, y };
+    } else if (s.kind === 'align') {
+      const { cx, cy } = dialGeom();
+      dialLast = Math.atan2(y - cy, x - cx);
+    } else if (s.kind === 'chase') {
+      const c = s.chase;
+      if (c.playing) return;
+      let hit = -1;
+      c.nodes.forEach(n => { if (Math.hypot(n.x - x, n.y - y) < 44) hit = n.i; });
+      if (hit < 0) return;
+      if (hit === c.seq[c.step]) {
+        c.nodes[hit].lit = 1.5;
+        playChime(523 + hit * 70, 0.3, 0.05);
+        c.step++;
+        if (c.step >= c.seq.length) {
+          playChime(784, 0.8, 0.08);
+          addSparks(c.nodes[hit].x, c.nodes[hit].y, s.pal, 16, 80);
+          completeScene(s, ((s.seed * 7919) ^ 0x5f3a) >>> 0);
+        }
+        updateHUD();
+      } else {
+        c.wrongAt = now;
+        c.nodes[hit].wrong = 1.5;
+        playThud(150);
+        c.step = 0;
+        c.playing = true; c.playIdx = 0; c.playAt = now + 700;
+        updateHUD();
+      }
+    }
+  }
+
+  function scenePointerMove(s, x, y) {
+    if (s.kind === 'orb') {
+      if (s.aim.active) { s.aim.cx = x; s.aim.cy = y; }
+    } else if (s.kind === 'wipe') {
+      if (wipeLast) {
+        const d = Math.hypot(x - wipeLast.x, y - wipeLast.y);
+        const steps = Math.min(8, Math.ceil(d / 14) + 1);
+        for (let i = 1; i <= steps; i++) wipeAt(s, lerp(wipeLast.x, x, i / steps), lerp(wipeLast.y, y, i / steps));
+        wipeLast = { x, y };
+      }
+    } else if (s.kind === 'align') {
+      if (dialLast !== null) {
+        const { cx, cy } = dialGeom();
+        const a = Math.atan2(y - cy, x - cx);
+        let da = a - dialLast;
+        if (da > Math.PI) da -= TAU;
+        if (da < -Math.PI) da += TAU;
+        s.dial.angle += da;
+        dialLast = a;
+        const diff = Math.abs((((s.dial.target - s.dial.angle + Math.PI) % TAU) + TAU) % TAU - Math.PI);
+        s.dial.diff = diff;
+        if (diff < 0.085 && !s.dial.aligned) {
+          s.dial.aligned = true;
+          s.dial.angle = s.dial.target;
+          playChime(880, 0.9, 0.09);
+          addSparks(W / 2, H * 0.4, s.pal, 20, 110);
+          updateHUD();
+        }
+      }
+    }
+  }
+
+  function scenePointerUp(s, x, y) {
+    if (s.kind === 'orb') {
+      if (s.aim.active) launchOrb(s, sceneGeom(s));
+    } else if (s.kind === 'wipe') {
+      wipeLast = null;
+      const door = fogDoor(s);
+      if (s.wipe.revealed > 0.5 && Math.hypot(x - door.x, y - door.y) < door.r * 1.5) {
+        completeScene(s, ((s.seed * 104729) ^ 0x2f1d) >>> 0);
+      }
+    } else if (s.kind === 'align') {
+      dialLast = null;
+      if (s.dial.aligned) {
+        const { cx, cy, R } = dialGeom();
+        if (Math.hypot(x - cx, y - cy) < R * 0.45) completeScene(s, ((s.seed * 22695) ^ 0x17ab) >>> 0);
+      }
+    }
+  }
+
+  canvas.addEventListener('touchstart', (e) => { e.preventDefault(); }, { passive: false });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    unlockAudio();
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+    if (state.mode === 'inner' && !state.transition && state.scene) {
+      if (state.scene.done) return;
+      scenePointerDown(state.scene, e.clientX, e.clientY);
+      return;
+    }
+
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      dragMoved = 0;
+      lastSingle = { x: e.clientX, y: e.clientY };
+      lastPinchDist = null;
+    } else if (pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      lastPinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      dragMoved = 999;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (state.mode === 'inner' && state.scene && !state.transition) {
+      scenePointerMove(state.scene, e.clientX, e.clientY);
+      return;
+    }
+    if (!pointers.has(e.pointerId) || state.transition) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 1 && lastSingle) {
+      const dx = e.clientX - lastSingle.x, dy = e.clientY - lastSingle.y;
+      dragMoved += Math.hypot(dx, dy);
+      state.cam.tx -= dx / state.cam.zoom;
+      state.cam.ty -= dy / state.cam.zoom;
+      clampCam();
+      lastSingle = { x: e.clientX, y: e.clientY };
+    } else if (pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      if (lastPinchDist && lastPinchDist > 10) { state.cam.tzoom *= dist / lastPinchDist; clampCam(); }
+      if (lastPinchMid) {
+        state.cam.tx -= (mid.x - lastPinchMid.x) / state.cam.zoom;
+        state.cam.ty -= (mid.y - lastPinchMid.y) / state.cam.zoom;
+        clampCam();
+      }
+      lastPinchDist = dist; lastPinchMid = mid;
+    }
+  });
+
+  function handlePointerEnd(e) {
+    if (state.mode === 'inner' && state.scene && !state.transition) {
+      scenePointerUp(state.scene, e.clientX, e.clientY);
+      return;
+    }
+    if (!pointers.has(e.pointerId)) return;
+    const wasTap = pointers.size === 1 && dragMoved < 14;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) { lastPinchDist = null; lastPinchMid = null; }
+    if (pointers.size === 1) {
+      const rem = Array.from(pointers.values())[0];
+      lastSingle = { x: rem.x, y: rem.y };
+    } else lastSingle = null;
+
+    if (wasTap && !state.transition) handleRingTap(e.clientX, e.clientY);
+  }
+
+  function handleRingTap(sx, sy) {
+    const t = I18N[state.lang];
+    const world = screenToWorld(sx, sy);
+    const layer = state.layer;
+
+    // 1) hidden passage
+    if (state.cam.zoom >= REVEAL_ZOOM * 0.9) {
+      for (const p of layer.portals) {
+        const hitR = Math.max(26 / state.cam.zoom, p.radius + 8);
+        if (Math.hypot(world.x - p.x, world.y - p.y) <= hitR) { openInner(p); return; }
+      }
+    }
+
+    // 2) something alive on the band
+    for (const c of layer.critters) {
+      const cp = critterPos(c);
+      const sp = worldToScreen(cp.x, cp.y);
+      if (Math.hypot(sp.x - sx, sp.y - sy) < 26) {
+        c.touched = state.time;
+        addSparks(cp.x, cp.y, layer.pal, 8, 45);
+        addRipple(cp.x, cp.y, layer.pal.band2, 40);
+        playChime(600 + Math.random() * 300, 0.35, 0.05);
+        return;
+      }
+    }
+
+    // 3) a relic
+    const r = layer.relic;
+    if (r && !r.taken) {
+      const sp = worldToScreen(r.x, r.y);
+      if (Math.hypot(sp.x - sx, sp.y - sy) < 30) {
+        r.taken = true;
+        if (state.relics.indexOf(r.id) === -1) state.relics.push(r.id);
+        saveRelics();
+        addSparks(r.x, r.y, layer.pal, 22, 100);
+        addRipple(r.x, r.y, layer.pal.accent, 90);
+        playChime(880, 0.8, 0.08);
+        toast(t.toastRelic(t.realms[REALMS.indexOf(layer.realm)][0]));
+        updateHUD();
+        return;
+      }
+    }
+
+    // 4) nudging the band brings you closer
+    const dist = Math.hypot(world.x, world.y);
+    if (dist > RING_RADIUS - RING_WIDTH && dist < RING_RADIUS + RING_WIDTH && state.cam.tzoom < 2.4) {
+      state.cam.tx = world.x * 0.85;
+      state.cam.ty = world.y * 0.85;
+      state.cam.tzoom = Math.min(MAX_ZOOM, state.cam.tzoom * 1.7);
+      clampCam();
+      playChime(523, 0.25, 0.03);
+    }
+  }
+
+  canvas.addEventListener('pointerup', handlePointerEnd);
+  canvas.addEventListener('pointercancel', handlePointerEnd);
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (state.transition) return;
+    state.cam.tzoom *= e.deltaY < 0 ? 1.15 : 0.87;
+    clampCam();
+  }, { passive: false });
+
+  // ---------- buttons ----------
+  function bindBtn(el, fn) {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); });
+    el.addEventListener('pointerup', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+  }
+  bindBtn(btnBack, goBack);
+  bindBtn(btnZoomIn, () => { state.cam.tzoom *= 1.4; clampCam(); });
+  bindBtn(btnZoomOut, () => { state.cam.tzoom *= 0.7; clampCam(); });
+  bindBtn(btnCenter, () => { state.cam.tx = 0; state.cam.ty = 0; state.cam.tzoom = 1; });
+  bindBtn(btnLang, () => { state.lang = state.lang === 'en' ? 'sk' : 'en'; lsSet('inf_ring_lang', state.lang); updateHUD(); });
+  bindBtn(btnSound, () => {
+    soundOn = !soundOn; lsSet('inf_ring_sound', soundOn ? '1' : '0');
+    if (soundOn) unlockAudio();
+    updateHUD();
+  });
+
+  // ---------- transitions drawing ----------
+  function drawTransition(tr, p) {
+    const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const palA = tr.fromLayer ? tr.fromLayer.pal : (tr.scene ? tr.scene.pal : state.layer.pal);
+    const palB = tr.toLayer ? tr.toLayer.pal : (tr.scene ? tr.scene.pal : palA);
+    drawBackground(p < 0.5 ? palA : palB);
+
+    if (tr.type === 'enter') {
+      const oldZoom = tr.startCam.zoom * (1 + ease * 6.0);
+      const ox = tr.startCam.x + (tr.portalX - tr.startCam.x) * ease;
+      const oy = tr.startCam.y + (tr.portalY - tr.startCam.y) * ease;
+      drawLayer(tr.fromLayer, ox, oy, oldZoom, Math.max(0, 1 - ease * 1.7));
+      const sp = Math.max(0, (p - 0.35) / 0.65);
+      if (sp > 0) drawScene(tr.scene, Math.min(1, sp * 1.7), 0.55 + sp * 0.45);
+    } else if (tr.type === 'gate') {
+      drawScene(tr.scene, Math.max(0, 1 - p * 2.1), 1 + ease * 1.4);
+      const bloom = Math.min(1, p * 1.6);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - bloom) * 0.95;
+      const cx = W / 2, cy = H * 0.40;
+      const R = 50 + ease * Math.max(W, H) * 0.9;
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, R);
+      g.addColorStop(0, '#fffdf3');
+      g.addColorStop(0.28, tr.toLayer.pal.band2);
+      g.addColorStop(0.6, tr.toLayer.pal.glow + '55');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
+      ctx.restore();
+      drawLayer(tr.toLayer, 0, 0, 0.35 + ease * 0.65, Math.max(0, (p - 0.35) / 0.65));
+    } else if (tr.type === 'back') {
+      if (tr.scene) {
+        drawScene(tr.scene, Math.max(0, 1 - ease * 1.5), 1 - ease * 0.25);
+        drawLayer(tr.toLayer, 0, 0, 0.6 + ease * 0.4, ease);
+      } else {
+        drawLayer(tr.fromLayer, 0, 0, 1 + ease * 0.5, Math.max(0, 1 - ease * 1.2));
+        drawLayer(tr.toLayer, 0, 0, 0.55 + ease * 0.45, ease);
+      }
+    }
+  }
+
+  // ---------- main loop ----------
+  let lastT = performance.now();
+  let lastHud = 0;
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    state.time += dt;
+    updateSparks(dt);
+
+    if (state.transition) {
+      const tr = state.transition;
+      const p = clamp((now - tr.start) / tr.dur, 0, 1);
+      drawTransition(tr, p);
+      if (p >= 1) {
+        clearTimeout(tr.fallbackTimer);
+        if (tr.finish) tr.finish();
+        else state.transition = null;
+      }
+      requestAnimationFrame(frame);
+      return;
+    }
+
+    if (state.mode === 'inner' && state.scene) {
+      updateScene();
+      drawBackground(state.scene.pal);
+      drawScene(state.scene, 1, 1);
+    } else {
+      state.cam.x += (state.cam.tx - state.cam.x) * Math.min(1, dt * 12);
+      state.cam.y += (state.cam.ty - state.cam.y) * Math.min(1, dt * 12);
+      state.cam.zoom += (state.cam.tzoom - state.cam.zoom) * Math.min(1, dt * 12);
+      drawBackground(state.layer.pal);
+      drawLayer(state.layer, state.cam.x, state.cam.y, state.cam.zoom, 1);
+    }
+
+    if (now - lastHud > 150) { lastHud = now; updateHUD(); }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- boot ----------
+  state.seed = 101;
+  state.layer = createLayer(state.seed, 1);
+  updateHUD();
+  updateSparks(0);
+  setTimeout(() => showBanner(state.layer), 420);
+  requestAnimationFrame(frame);
+
+  // ---------- debug / test API ----------
+  window.GAME = {
+    get: () => {
+      const s = state.scene;
+      const out = {
+        mode: state.mode, depth: state.depth, seed: state.seed,
+        realm: state.layer ? state.layer.realm.id : null,
+        lang: state.lang, zoom: Number(state.cam.zoom.toFixed(2)),
+        historyLen: state.history.length, relics: relicCount(),
+        inTransition: !!state.transition,
+        portals: state.layer ? state.layer.portals.map(p => {
+          const sp = worldToScreen(p.x, p.y);
+          return { index: p.index, x: Math.round(sp.x), y: Math.round(sp.y), wx: Math.round(p.x), wy: Math.round(p.y), name: I18N[state.lang].portals[p.typeIdx] };
+        }) : [],
+        critters: state.layer ? state.layer.critters.map(c => {
+          const cp = critterPos(c); const sp = worldToScreen(cp.x, cp.y);
+          return { kind: c.kind, x: Math.round(sp.x), y: Math.round(sp.y) };
+        }) : [],
+        relic: state.layer && state.layer.relic && !state.layer.relic.taken ? (() => {
+          const sp = worldToScreen(state.layer.relic.x, state.layer.relic.y);
+          return { x: Math.round(sp.x), y: Math.round(sp.y), taken: state.layer.relic.taken };
+        })() : null,
+        hint: hintPill.textContent,
+        scene: null
+      };
+      if (s) {
+        out.scene = { kind: s.kind };
+        if (s.kind === 'orb') {
+          out.scene.gates = s.gates.map(g => { const gp = gateScreen(s, g); return { index: g.index, x: Math.round(gp.x), y: Math.round(gp.y), r: Math.round(gp.r) }; });
+          out.scene.missed = s.missed;
+          out.scene.flying = !!s.flight;
+          out.scene.orb = { x: Math.round(innerGeom().cx), y: Math.round(H * 0.74) };
+        } else if (s.kind === 'wipe') {
+          const d = fogDoor(s);
+          out.scene.door = { x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) };
+          out.scene.revealed = Number(s.wipe.revealed.toFixed(3));
+        } else if (s.kind === 'align') {
+          out.scene.dial = { angle: s.dial.angle, target: s.dial.target, aligned: s.dial.aligned, cx: Math.round(dialGeom().cx), cy: Math.round(dialGeom().cy), R: Math.round(dialGeom().R) };
+        } else if (s.kind === 'chase') {
+          out.scene.nodes = s.chase.nodes.map(n => ({ i: n.i, x: Math.round(n.x), y: Math.round(n.y), lit: n.lit > 0.02 }));
+          out.scene.seq = s.chase.seq.slice();
+          out.scene.step = s.chase.step;
+          out.scene.playing = s.chase.playing;
+        }
+      }
+      return out;
+    },
+    setZoom: (z) => { state.cam.zoom = state.cam.tzoom = clamp(z, MIN_ZOOM, MAX_ZOOM); clampCam(); updateHUD(); },
+    focusPortal: (idx = 0) => {
+      const p = state.layer.portals[idx];
+      if (!p) return null;
+      state.cam.x = state.cam.tx = p.x;
+      state.cam.y = state.cam.ty = p.y;
+      state.cam.zoom = state.cam.tzoom = 2.6;
+      updateHUD();
+      return worldToScreen(p.x, p.y);
+    },
+    enter: (idx = 0) => { const p = state.layer.portals[idx]; if (p) openInner(p); },
+    aimPoint: (gi) => {
+      const s = state.scene;
+      if (!s || s.kind !== 'orb') return null;
+      const g = s.gates[gi];
+      if (!g) return null;
+      const gp = gateScreen(s, g);
+      const o = { x: innerGeom().cx, y: H * 0.74 };
+      const dx = gp.x - o.x, dy = gp.y - o.y;
+      const d = Math.hypot(dx, dy) || 1;
+      return { x: Math.round(o.x - (dx / d) * 115), y: Math.round(o.y - (dy / d) * 115) };
+    },
+    back: () => goBack(),
+    jump: (d) => {
+      if (state.transition) return null;
+      const depth = Math.max(1, Math.min(30, Math.floor(d) || 1));
+      const seed = ((depth * 7919 + 13 * (state.lang === 'sk' ? 3 : 1)) >>> 0) || 7;
+      state.mode = 'ring'; state.scene = null; state.history = [];
+      state.seed = seed; state.depth = depth;
+      state.layer = createLayer(seed, depth);
+      state.cam = { x: 0, y: 0, zoom: 1, tx: 0, ty: 0, tzoom: 1 };
+      updateHUD(); showBanner(state.layer);
+      return state.layer.realm.id;
+    },
+    setLang: (l) => { state.lang = l === 'sk' ? 'sk' : 'en'; updateHUD(); }
+  };
+})();
+</script>
+</body>
+</html>
